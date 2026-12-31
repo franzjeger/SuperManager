@@ -109,6 +109,12 @@ pub fn build_ssh_host_detail() -> (SshHostDetail, gtk4::Widget) {
     // --- Header -------------------------------------------------------------
 
     let header = design::DetailHeader::new();
+    header.widget.add_css_class("supermgr-hero");
+    let hero_icon = design::icon(design::icons::HOST);
+    hero_icon.set_pixel_size(26);
+    hero_icon.set_valign(gtk4::Align::Center);
+    hero_icon.add_css_class("supermgr-hero-icon");
+    header.widget.prepend(&hero_icon);
     let host_label_lbl = header.title.clone();
 
     // The group sits where a status pill sits in the VPN pane: under the

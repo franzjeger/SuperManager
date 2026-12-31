@@ -40,7 +40,11 @@ pub fn show_settings_dialog(
     tx: &mpsc::Sender<AppMsg>,
     rt: &tokio::runtime::Handle,
 ) {
-    let dialog = adw::PreferencesDialog::builder().title("Settings").build();
+    let dialog = adw::PreferencesDialog::builder()
+        .title("Settings")
+        .content_width(500)
+        .content_height(480)
+        .build();
 
     let appearance_group = adw::PreferencesGroup::builder().title("Appearance").build();
 
@@ -1001,8 +1005,8 @@ fn show_update_dialog(window: &adw::ApplicationWindow) {
 
     let dialog = adw::Dialog::builder()
         .title("Updating SuperManager")
-        .content_width(680)
-        .content_height(460)
+        .content_width(540)
+        .content_height(360)
         .can_close(false)
         .build();
 

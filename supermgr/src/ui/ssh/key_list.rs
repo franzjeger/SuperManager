@@ -48,7 +48,7 @@ pub fn short_fingerprint(fingerprint: &str) -> String {
 pub fn build_ssh_key_list() -> gtk4::ListBox {
     gtk4::ListBox::builder()
         .selection_mode(gtk4::SelectionMode::Single)
-        .css_classes(["navigation-sidebar"])
+        .css_classes(["navigation-sidebar", "supermgr-profile-list"])
         .build()
 }
 
@@ -61,7 +61,7 @@ pub fn build_ssh_key_split(
     sidebar: &adw::NavigationPage,
     content: &adw::NavigationPage,
 ) -> gtk4::Paned {
-    crate::ui::layout::split(sidebar, content, 320)
+    crate::ui::layout::split(sidebar, content, 368)
 }
 
 /// Rebuild the key list from the current SSH keys.
@@ -133,7 +133,7 @@ pub fn populate_ssh_key_list(
             .activatable(true)
             .tooltip_text(format!("{}\n{}", key.name, key.fingerprint))
             .build();
-        row.add_prefix(&design::icon(design::icons::KEY));
+        row.add_prefix(&design::row_icon_chip(design::icons::KEY, None));
         row.set_widget_name(&key.id.to_string());
 
         // ----- Right-click context menu -----

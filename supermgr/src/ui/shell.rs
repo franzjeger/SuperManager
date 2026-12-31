@@ -149,12 +149,25 @@ pub struct Shell {
     /// Where the toolbar's trailing buttons go.
     pub header_end: gtk4::Box,
     /// Where the VPN status pill goes; replace its child to update it.
-    ///
-    /// The brief puts a Tailscale pill beside this one. There is no slot for
-    /// it here because there is no Tailscale integration to report on yet — a
-    /// permanently grey pill for a feature that does not exist is worse than
-    /// no pill. It goes in when the section does.
     pub vpn_status: adw::Bin,
+    /// Per-section right-aligned count pills in the navigation sidebar.
+    pub counts: std::rc::Rc<std::collections::HashMap<&'static str, gtk4::Label>>,
+}
+
+/// Update one navigation section's live counter pill (hidden when zero).
+pub fn set_nav_count(
+    counts: &std::collections::HashMap<&'static str, gtk4::Label>,
+    section_id: &str,
+    count: usize,
+) {
+    if let Some(lbl) = counts.get(section_id) {
+        if count == 0 {
+            lbl.set_visible(false);
+        } else {
+            lbl.set_label(&count.to_string());
+            lbl.set_visible(true);
+        }
+    }
 }
 
 /// Build the shell around an existing section stack.
@@ -173,10 +186,15 @@ pub fn build(stack: &adw::ViewStack, content: &impl IsA<gtk4::Widget>) -> Shell 
     nav.set_margin_top(6);
 
     let mut rows: Vec<(gtk4::ListBox, &'static [Section])> = Vec::new();
-    for (heading, group) in [("Manage", MANAGE), ("Operate", OPERATE)] {
+    let mut counts: std::collections::HashMap<&'static str, gtk4::Label> =
+        std::collections::HashMap::new();
+    for (group_idx, (heading, group)) in [("Manage", MANAGE), ("Operate", OPERATE)]
+        .into_iter()
+        .enumerate()
+    {
         let caps = design::section_caps(heading);
         caps.set_margin_start(10);
-        caps.set_margin_top(18);
+        caps.set_margin_top(if group_idx == 0 { 10 } else { 20 });
         caps.set_margin_bottom(6);
         nav.append(&caps);
 
@@ -193,6 +211,13 @@ pub fn build(stack: &adw::ViewStack, content: &impl IsA<gtk4::Widget>) -> Shell 
             label.set_xalign(0.0);
             label.set_hexpand(true);
             contents.append(&label);
+            let count_lbl = gtk4::Label::new(None);
+            count_lbl.add_css_class("supermgr-nav-count");
+            count_lbl.add_css_class("monospace");
+            count_lbl.set_valign(gtk4::Align::Center);
+            count_lbl.set_visible(false);
+            contents.append(&count_lbl);
+            counts.insert(section.id, count_lbl);
             row.set_child(Some(&contents));
             // A section with nothing behind it says so here rather than
             // after the operator has clicked it and found an empty page.
@@ -280,9 +305,29 @@ pub fn build(stack: &adw::ViewStack, content: &impl IsA<gtk4::Widget>) -> Shell 
     // --- Sidebar chrome ---------------------------------------------------
 
     let sidebar_header = adw::HeaderBar::new();
+    sidebar_header.add_css_class("supermgr-sidebar-header");
+    sidebar_header.set_show_end_title_buttons(false);
+    sidebar_header.set_show_start_title_buttons(false);
+    let brand_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 9);
+    brand_box.set_valign(gtk4::Align::Center);
+    brand_box.set_halign(gtk4::Align::Start);
+    brand_box.set_margin_start(6);
+    let brand_icon_wrap = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    brand_icon_wrap.set_valign(gtk4::Align::Center);
+    brand_icon_wrap.set_halign(gtk4::Align::Center);
+    brand_icon_wrap.add_css_class("supermgr-brand-icon");
+    let brand_icon = design::icon(design::icons::SHIELD);
+    brand_icon.set_pixel_size(14);
+    brand_icon.set_halign(gtk4::Align::Center);
+    brand_icon.set_valign(gtk4::Align::Center);
+    brand_icon.set_margin_start(5);
+    brand_icon.set_margin_end(5);
+    brand_icon_wrap.append(&brand_icon);
     let brand = gtk4::Label::new(Some("SuperManager"));
     brand.add_css_class("supermgr-brand");
-    sidebar_header.set_title_widget(Some(&brand));
+    brand_box.append(&brand_icon_wrap);
+    brand_box.append(&brand);
+    sidebar_header.set_title_widget(Some(&brand_box));
 
     let sidebar_view = adw::ToolbarView::new();
     sidebar_view.add_top_bar(&sidebar_header);
@@ -291,15 +336,20 @@ pub fn build(stack: &adw::ViewStack, content: &impl IsA<gtk4::Widget>) -> Shell 
     let sidebar_page = adw::NavigationPage::new(&sidebar_view, "SuperManager");
 
     // --- Content chrome ---------------------------------------------------
-    //
-    // The status pill lives here rather than in the sidebar because the brief
-    // puts it in the toolbar, and because it describes the state of the whole
-    // application rather than of the section on screen.
 
     let content_header = adw::HeaderBar::new();
     content_header.set_show_title(false);
 
+    let toggle = gtk4::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text("Show or hide navigation")
+        .css_classes(["flat"])
+        .active(true)
+        .build();
+    content_header.pack_start(&toggle);
+
     let vpn_status = adw::Bin::new();
+    vpn_status.set_margin_start(4);
     content_header.pack_start(&vpn_status);
 
     let header_end = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -314,19 +364,11 @@ pub fn build(stack: &adw::ViewStack, content: &impl IsA<gtk4::Widget>) -> Shell 
     // --- Put it together --------------------------------------------------
 
     let split = adw::OverlaySplitView::builder().vexpand(true).build();
-    // The brief's 152pt. Wide enough for "Provisioning" and a badge, narrow
-    // enough that it is chrome rather than content.
-    split.set_min_sidebar_width(174.0);
-    split.set_max_sidebar_width(190.0);
+    split.set_min_sidebar_width(196.0);
+    split.set_max_sidebar_width(216.0);
     split.set_sidebar(Some(&sidebar_page));
     split.set_content(Some(&content_page));
 
-    let toggle = gtk4::ToggleButton::builder()
-        .icon_name("sidebar-show-symbolic")
-        .tooltip_text("Show or hide navigation")
-        .active(true)
-        .build();
-    content_header.pack_start(&toggle);
     split
         .bind_property("show-sidebar", &toggle, "active")
         .bidirectional()
@@ -343,6 +385,7 @@ pub fn build(stack: &adw::ViewStack, content: &impl IsA<gtk4::Widget>) -> Shell 
         widget: split,
         header_end,
         vpn_status,
+        counts: std::rc::Rc::new(counts),
     }
 }
 

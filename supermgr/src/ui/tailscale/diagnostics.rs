@@ -3,18 +3,18 @@ use super::*;
 pub(super) fn show(window: &adw::ApplicationWindow, rt: &tokio::runtime::Handle, profile: &str) {
     let dialog = adw::Dialog::builder()
         .title("Tailscale DNS diagnostics")
-        .content_width(660)
-        .content_height(640)
+        .content_width(500)
+        .content_height(440)
         .build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     let body = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
-        .spacing(16)
-        .margin_top(18)
-        .margin_bottom(18)
-        .margin_start(18)
-        .margin_end(18)
+        .spacing(12)
+        .margin_top(14)
+        .margin_bottom(14)
+        .margin_start(16)
+        .margin_end(16)
         .build();
     let status = gtk4::Label::builder()
         .label("Checking this device's MagicDNS name using Tailscale and the system resolver…")

@@ -159,9 +159,6 @@ pub fn build_vpn_sidebar(
     let search_entry = gtk4::SearchEntry::builder()
         .placeholder_text("Search profiles\u{2026}")
         .css_classes(["supermgr-profile-search"])
-        .margin_start(8)
-        .margin_end(8)
-        .margin_top(8)
         .build();
 
     let sidebar_scroll = gtk4::ScrolledWindow::builder()
@@ -173,10 +170,16 @@ pub fn build_vpn_sidebar(
     let sidebar_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .build();
-    let heading = gtk4::Label::new(Some("VPN"));
+    let header_box = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .css_classes(["supermgr-list-header"])
+        .build();
+    let heading = gtk4::Label::new(Some("VPN Profiles"));
     heading.set_xalign(0.0);
+    heading.set_hexpand(true);
     heading.add_css_class("supermgr-list-heading");
-    sidebar_box.append(&heading);
+    header_box.append(&heading);
+    sidebar_box.append(&header_box);
     sidebar_box.append(&search_entry);
     sidebar_box.append(&sidebar_scroll);
 
@@ -308,13 +311,13 @@ pub fn populate_vpn_sidebar(
             spinner.set_valign(gtk4::Align::Center);
             row.add_prefix(&spinner);
         } else {
-            let icon = design::icon(if view.status == Status::Connected {
-                design::icons::VPN
-            } else {
-                design::icons::VPN_OFF
-            });
-            icon.add_css_class(view.status.style_class());
-            row.add_prefix(&icon);
+            let extra = match view.status {
+                Status::Connected | Status::Error | Status::Degraded => {
+                    Some(view.status.style_class())
+                }
+                _ => Some("dim-label"),
+            };
+            row.add_prefix(&design::row_icon_chip(design::icons::VPN, extra));
         }
 
         if view.show_pill {

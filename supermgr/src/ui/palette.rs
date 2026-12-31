@@ -203,6 +203,130 @@ button.pill, button.circular {
 }
 ";
 
+/// Curated Obsidian / Precision dark & light surface tokens for SuperManager.
+///
+/// Follows the user's desktop accent colour when available (e.g. from KDE
+/// `kdeglobals`), while replacing raw desktop mid-greys and sharp legacy
+/// corners with a cohesive four-layer surface hierarchy.
+#[must_use]
+pub fn app_theme_css(dark: bool, desktop_accent: Option<(Rgb, Rgb)>) -> String {
+    if dark {
+        let (accent_bg, accent_fg) = desktop_accent.unwrap_or((
+            Rgb {
+                r: 56,
+                g: 189,
+                b: 248,
+            },
+            Rgb {
+                r: 8,
+                g: 15,
+                b: 26,
+            },
+        ));
+        // Slightly lift the standalone accent text colour so labels and active
+        // nav icons stay luminous on deep slate surfaces.
+        let accent_text = Rgb {
+            r: accent_bg.r.saturating_add((255 - accent_bg.r) / 5),
+            g: accent_bg.g.saturating_add((255 - accent_bg.g) / 5),
+            b: accent_bg.b.saturating_add((255 - accent_bg.b) / 5),
+        };
+        format!(
+            "\
+@define-color sidebar_bg_color #0c0e14;
+@define-color sidebar_fg_color #d9e0ec;
+@define-color sidebar_backdrop_color #0c0e14;
+@define-color secondary_sidebar_bg_color #111520;
+@define-color secondary_sidebar_fg_color #e6ecf6;
+@define-color window_bg_color #0e1119;
+@define-color window_fg_color #edf1f8;
+@define-color view_bg_color #0e1119;
+@define-color view_fg_color #edf1f8;
+@define-color headerbar_bg_color #0e1119;
+@define-color headerbar_fg_color #edf1f8;
+@define-color headerbar_backdrop_color #0e1119;
+@define-color card_bg_color #151a26;
+@define-color card_fg_color #edf1f8;
+@define-color dialog_bg_color #151a26;
+@define-color dialog_fg_color #edf1f8;
+@define-color popover_bg_color #181e2c;
+@define-color popover_fg_color #edf1f8;
+@define-color accent_bg_color {accent_bg};
+@define-color accent_fg_color {accent_fg};
+@define-color accent_color {accent_text};
+@define-color success_bg_color #10b981;
+@define-color success_fg_color #06281e;
+@define-color success_color #34d399;
+@define-color warning_bg_color #f59e0b;
+@define-color warning_fg_color #261602;
+@define-color warning_color #fbbf24;
+@define-color error_bg_color #ef4444;
+@define-color error_fg_color #ffffff;
+@define-color error_color #f87171;
+@define-color destructive_bg_color #ef4444;
+@define-color destructive_fg_color #ffffff;
+@define-color destructive_color #f87171;
+@define-color borders alpha(#ffffff, 0.08);
+",
+            accent_bg = accent_bg.css(),
+            accent_fg = accent_fg.css(),
+            accent_text = accent_text.css(),
+        )
+    } else {
+        let (accent_bg, accent_fg) = desktop_accent.unwrap_or((
+            Rgb {
+                r: 14,
+                g: 116,
+                b: 224,
+            },
+            Rgb {
+                r: 255,
+                g: 255,
+                b: 255,
+            },
+        ));
+        format!(
+            "\
+@define-color sidebar_bg_color #f1f4f9;
+@define-color sidebar_fg_color #1e293b;
+@define-color sidebar_backdrop_color #f1f4f9;
+@define-color secondary_sidebar_bg_color #f6f8fc;
+@define-color secondary_sidebar_fg_color #0f172a;
+@define-color window_bg_color #fafbfe;
+@define-color window_fg_color #0f172a;
+@define-color view_bg_color #fafbfe;
+@define-color view_fg_color #0f172a;
+@define-color headerbar_bg_color #fafbfe;
+@define-color headerbar_fg_color #0f172a;
+@define-color headerbar_backdrop_color #fafbfe;
+@define-color card_bg_color #ffffff;
+@define-color card_fg_color #0f172a;
+@define-color dialog_bg_color #ffffff;
+@define-color dialog_fg_color #0f172a;
+@define-color popover_bg_color #ffffff;
+@define-color popover_fg_color #0f172a;
+@define-color accent_bg_color {accent_bg};
+@define-color accent_fg_color {accent_fg};
+@define-color accent_color {accent_bg};
+@define-color success_bg_color #059669;
+@define-color success_fg_color #ffffff;
+@define-color success_color #059669;
+@define-color warning_bg_color #d97706;
+@define-color warning_fg_color #ffffff;
+@define-color warning_color #d97706;
+@define-color error_bg_color #dc2626;
+@define-color error_fg_color #ffffff;
+@define-color error_color #dc2626;
+@define-color destructive_bg_color #dc2626;
+@define-color destructive_fg_color #ffffff;
+@define-color destructive_color #dc2626;
+@define-color borders alpha(#0f172a, 0.09);
+",
+            accent_bg = accent_bg.css(),
+            accent_fg = accent_fg.css(),
+        )
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Reading kdeglobals
 // ---------------------------------------------------------------------------

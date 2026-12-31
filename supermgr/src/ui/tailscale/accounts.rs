@@ -10,20 +10,20 @@ pub(super) fn show(
 ) {
     let dialog = adw::Dialog::builder()
         .title("Add Tailscale account")
-        .content_width(510)
+        .content_width(390)
         .build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     let body = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
-        .spacing(18)
-        .margin_top(24)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
+        .spacing(12)
+        .margin_top(16)
+        .margin_bottom(16)
+        .margin_start(18)
+        .margin_end(18)
         .build();
     let icon = design::icon(design::icons::MESH);
-    icon.set_pixel_size(40);
+    icon.set_pixel_size(28);
     body.append(&icon);
     let message = gtk4::Label::builder().label("Sign in to another account in your browser. Tailscale temporarily leaves the current account during sign-in. Cancel or timeout restores the previous saved account when no newer account has been selected.")
         .wrap(true).xalign(0.0).build();

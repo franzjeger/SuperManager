@@ -358,7 +358,7 @@ pub fn show_azure_import_dialog(
 
     let dialog = adw::Dialog::builder()
         .title("Import Azure VPN Config")
-        .content_width(420)
+        .content_width(380)
         .build();
 
     let name_row = adw::EntryRow::builder().title("Profile name").build();
@@ -561,7 +561,7 @@ pub fn show_fortigate_dialog(
 
     let dialog = adw::Dialog::builder()
         .title("Add FortiGate Connection")
-        .content_width(400)
+        .content_width(380)
         .build();
 
     let name_row = adw::EntryRow::builder().title("Name").build();
@@ -723,7 +723,7 @@ pub fn show_edit_fortigate_dialog(
 
     let dialog = adw::Dialog::builder()
         .title("Edit FortiGate Connection")
-        .content_width(400)
+        .content_width(380)
         .build();
 
     let name_row = adw::EntryRow::builder().title("Name").build();
@@ -885,7 +885,7 @@ pub fn show_edit_openvpn_dialog(
 ) {
     let dialog = adw::Dialog::builder()
         .title("Edit OpenVPN Credentials")
-        .content_width(400)
+        .content_width(360)
         .build();
 
     let user_row = adw::EntryRow::builder().title("Username").build();
@@ -1112,8 +1112,8 @@ pub fn show_logs_dialog(
 ) {
     let log_window = adw::Window::builder()
         .title("Daemon Logs")
-        .default_width(820)
-        .default_height(600)
+        .default_width(680)
+        .default_height(460)
         .transient_for(window)
         .build();
     log_window.set_opacity(

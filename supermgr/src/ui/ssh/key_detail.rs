@@ -63,6 +63,12 @@ pub fn build_ssh_key_detail() -> (SshKeyDetail, gtk4::Widget) {
     // --- Header -------------------------------------------------------------
 
     let header = design::DetailHeader::new();
+    header.widget.add_css_class("supermgr-hero");
+    let hero_icon = design::icon(design::icons::KEY);
+    hero_icon.set_pixel_size(26);
+    hero_icon.set_valign(gtk4::Align::Center);
+    hero_icon.add_css_class("supermgr-hero-icon");
+    header.widget.prepend(&hero_icon);
     let key_name_label = header.title.clone();
 
     // The key type sits where a status pill sits elsewhere: under the name,

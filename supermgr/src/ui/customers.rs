@@ -54,17 +54,17 @@ pub fn build_customer_page(
     let header = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Horizontal)
         .spacing(8)
-        .margin_top(18)
-        .margin_bottom(12)
+        .margin_top(22)
+        .margin_bottom(14)
         .margin_start(24)
         .margin_end(24)
         .build();
-    let title_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    let title_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     title_box.set_hexpand(true);
     let title = gtk4::Label::builder()
         .label("Customers & Sites")
         .xalign(0.0)
-        .css_classes(["title-1"])
+        .css_classes(["supermgr-page-title"])
         .build();
     let subtitle = gtk4::Label::builder()
         .label("One source of truth for sites, managed devices and VPN connections")
@@ -79,20 +79,25 @@ pub fn build_customer_page(
     let refresh = gtk4::Button::builder()
         .icon_name("view-refresh-symbolic")
         .tooltip_text("Refresh customers and assignments")
+        .valign(gtk4::Align::Center)
+        .css_classes(["flat"])
         .build();
     header.append(&refresh);
-    let add = gtk4::Button::builder()
-        .label("Add customer")
+    let add_content = adw::ButtonContent::builder()
         .icon_name("list-add-symbolic")
+        .label("Add customer")
+        .build();
+    let add = gtk4::Button::builder()
+        .child(&add_content)
+        .valign(gtk4::Align::Center)
         .css_classes(["suggested-action"])
         .build();
     header.append(&add);
-    page.append(&header);
 
     let body = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
-        .spacing(18)
-        .margin_bottom(32)
+        .spacing(16)
+        .margin_bottom(28)
         .margin_start(24)
         .margin_end(24)
         .build();
@@ -101,10 +106,18 @@ pub fn build_customer_page(
         "Loading customer catalog",
         "Reading customers, sites and asset assignments from the daemon.",
     ));
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    outer.append(&header);
+    outer.append(&body);
+    let clamp = adw::Clamp::builder()
+        .maximum_size(1040)
+        .tightening_threshold(820)
+        .child(&outer)
+        .build();
     let scroll = gtk4::ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .vexpand(true)
-        .child(&body)
+        .child(&clamp)
         .build();
     page.append(&scroll);
 
@@ -330,7 +343,7 @@ impl CustomerView {
             let dropdown = gtk4::DropDown::builder()
                 .model(&model)
                 .valign(gtk4::Align::Center)
-                .width_request(230)
+                .width_request(164)
                 .build();
             let current = choices
                 .iter()
@@ -430,7 +443,7 @@ impl CustomerView {
             let dropdown = gtk4::DropDown::builder()
                 .model(&model)
                 .valign(gtk4::Align::Center)
-                .width_request(230)
+                .width_request(164)
                 .build();
             let current = choices
                 .iter()
@@ -479,19 +492,19 @@ impl CustomerView {
             } else {
                 "Add customer"
             })
-            .content_width(620)
-            .content_height(720)
+            .content_width(480)
+            .content_height(520)
             .build();
         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         content.append(&adw::HeaderBar::new());
 
         let form = gtk4::Box::builder()
             .orientation(gtk4::Orientation::Vertical)
-            .spacing(18)
-            .margin_top(18)
-            .margin_bottom(18)
-            .margin_start(18)
-            .margin_end(18)
+            .spacing(14)
+            .margin_top(14)
+            .margin_bottom(14)
+            .margin_start(16)
+            .margin_end(16)
             .build();
         let identity = adw::PreferencesGroup::builder()
             .css_classes(["supermgr-card"])

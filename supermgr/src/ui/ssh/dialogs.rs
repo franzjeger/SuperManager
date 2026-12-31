@@ -78,7 +78,7 @@ pub fn show_generate_key_dialog(
 
     let dialog = adw::Dialog::builder()
         .title("Generate SSH Key")
-        .content_width(400)
+        .content_width(370)
         .build();
 
     let name_row = adw::EntryRow::builder().title("Key name").build();
@@ -120,9 +120,9 @@ pub fn show_generate_key_dialog(
     let content_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .margin_top(12)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
         .build();
     content_box.append(&group);
 
@@ -220,7 +220,7 @@ pub fn show_add_host_dialog_prefilled(
 
     let dialog = adw::Dialog::builder()
         .title("Add Host")
-        .content_width(420)
+        .content_width(390)
         .build();
 
     let label_row = adw::EntryRow::builder()
@@ -318,9 +318,9 @@ pub fn show_add_host_dialog_prefilled(
     let content_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .margin_top(12)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
         .spacing(0)
         .build();
     content_box.append(&conn_group);
@@ -479,7 +479,7 @@ pub fn show_import_keys_dialog(
 
     let dialog = adw::Dialog::builder()
         .title("Import SSH Keys")
-        .content_width(450)
+        .content_width(400)
         .build();
 
     let spinner = gtk4::Spinner::builder()
@@ -683,7 +683,7 @@ pub fn show_push_key_dialog(
 ) {
     let dialog = adw::Dialog::builder()
         .title("Push Key to Hosts")
-        .content_width(450)
+        .content_width(400)
         .build();
 
     // Key selector.
@@ -761,9 +761,9 @@ pub fn show_push_key_dialog(
     let content_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .margin_top(12)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
         .spacing(0)
         .build();
     content_box.append(&key_group);
@@ -906,9 +906,9 @@ pub fn show_revoke_key_dialog(
     let content_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .margin_top(12)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
         .spacing(0)
         .build();
     content_box.append(&key_group);
@@ -1213,9 +1213,9 @@ pub fn show_edit_host_dialog(
     let content_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .margin_top(12)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
         .spacing(0)
         .build();
     content_box.append(&conn_group);
@@ -1250,7 +1250,7 @@ pub fn show_edit_host_dialog(
     toolbar_view.add_top_bar(&header);
     toolbar_view.set_content(Some(&scroll));
     dialog.set_child(Some(&toolbar_view));
-    dialog.set_content_height(600);
+    dialog.set_content_height(480);
 
     let has_password = host.has_password;
     let has_certificate = host.has_certificate;
@@ -1467,8 +1467,8 @@ pub fn show_edit_host_dialog(
 pub fn show_audit_log_dialog(window: &adw::ApplicationWindow, rt: &tokio::runtime::Handle) {
     let dialog = adw::Dialog::builder()
         .title("SSH Audit Log")
-        .content_width(700)
-        .content_height(500)
+        .content_width(560)
+        .content_height(400)
         .build();
 
     let text_view = gtk4::TextView::builder()
@@ -1543,8 +1543,8 @@ pub fn show_batch_command_dialog(
 ) {
     let dialog = adw::Dialog::builder()
         .title("Run Command on Multiple Hosts")
-        .content_width(600)
-        .content_height(500)
+        .content_width(520)
+        .content_height(420)
         .build();
 
     let header = adw::HeaderBar::new();

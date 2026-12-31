@@ -40,12 +40,12 @@ pub fn remember_split(
         .sidebar_widths
         .get(section)
         .copied()
-        .unwrap_or(320)
-        .clamp(240, 560);
+        .unwrap_or(368)
+        .clamp(280, 560);
     pane.set_position(initial);
     let settings = Arc::clone(settings);
     pane.connect_position_notify(move |pane| {
-        if pane.is_mapped() && pane.position() >= 240 && pane.position() <= 560 {
+        if pane.is_mapped() && pane.position() >= 280 && pane.position() <= 560 {
             settings
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())

@@ -223,6 +223,7 @@ impl Status {
     /// Chains rather than names, for the reason [`icons`] gives: the two
     /// themes this application meets do not agree on which spelling exists.
     #[must_use]
+    #[allow(dead_code)]
     pub fn icon_candidates(self) -> &'static [&'static str] {
         match self {
             Self::Connected => &["emblem-ok-symbolic", "dialog-ok", "emblem-ok"],
@@ -236,12 +237,13 @@ impl Status {
 
     /// The icon name to draw for this state in the running theme.
     #[must_use]
+    #[allow(dead_code)]
     pub fn icon_name(self) -> &'static str {
         icon_name(self.icon_candidates())
     }
 }
 
-/// A status pill: a coloured dot and a short label.
+/// A status pill: a luminous coloured dot and a short label.
 ///
 /// The brief's toolbar problem was *"an ambiguous toolbar status"* — a
 /// control that showed something was happening without saying what. A pill
@@ -254,8 +256,9 @@ pub fn status_pill(status: Status, label: &str) -> gtk4::Box {
     pill.add_css_class("supermgr-pill");
     pill.add_css_class(status.style_class());
 
-    let dot = gtk4::Image::from_icon_name(status.icon_name());
-    dot.set_pixel_size(12);
+    let dot = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    dot.set_valign(gtk4::Align::Center);
+    dot.add_css_class("supermgr-status-dot");
     pill.append(&dot);
 
     let text = gtk4::Label::new(Some(label));
@@ -264,6 +267,36 @@ pub fn status_pill(status: Status, label: &str) -> gtk4::Box {
 
     pill.set_tooltip_text(Some(status.label()));
     pill
+}
+
+/// A compact rounded icon chip for sidebar list rows.
+#[must_use]
+pub fn row_icon_chip(candidates: &[&'static str], extra_class: Option<&str>) -> gtk4::Box {
+    let chip = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    chip.set_halign(gtk4::Align::Center);
+    chip.set_valign(gtk4::Align::Center);
+    chip.add_css_class("supermgr-row-icon");
+    if let Some(cls) = extra_class {
+        chip.add_css_class(cls);
+    }
+    let img = icon(candidates);
+    img.set_pixel_size(15);
+    img.set_halign(gtk4::Align::Center);
+    img.set_valign(gtk4::Align::Center);
+    img.set_hexpand(true);
+    chip.append(&img);
+    chip
+}
+
+/// A minimal glowing status dot for scannable list rows.
+#[must_use]
+pub fn status_dot(status: Status, tooltip: &str) -> gtk4::Box {
+    let dot = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    dot.set_valign(gtk4::Align::Center);
+    dot.add_css_class("supermgr-status-dot");
+    dot.add_css_class(status.style_class());
+    dot.set_tooltip_text(Some(tooltip));
+    dot
 }
 
 /// A small tinted badge, for a backend name or a role.
@@ -669,6 +702,7 @@ pub fn empty_state(icon: &str, title: &str, description: &str) -> adw::StatusPag
     page.set_title(title);
     page.set_description(Some(description));
     page.set_vexpand(true);
+    page.add_css_class("supermgr-empty-state");
     page
 }
 
@@ -676,112 +710,528 @@ pub fn empty_state(icon: &str, title: &str, description: &str) -> adw::StatusPag
 // Stylesheet
 // ---------------------------------------------------------------------------
 
-/// Shared proportions and surfaces for the Linux application. Named GTK
-/// colours preserve custom accents and light/dark desktop preferences.
+/// Shared proportions, elevation, and interactive polish for SuperManager.
+/// Named GTK colours resolve through the Obsidian / Precision palette installed
+/// alongside this stylesheet, preserving dark/light modes and desktop accents.
 pub const STYLESHEET: &str = r#"
-.supermgr-chat-surface {
-  background: @card_bg_color;
-  border: 1px solid alpha(@window_fg_color, 0.08);
-  border-radius: 12px;
-}
-.supermgr-chat-text, .supermgr-chat-text text { background: transparent; }
-.supermgr-page-title { font-size: 26px; font-weight: 700; letter-spacing: -0.6px; }
-.supermgr-metric {
-  padding: 14px 16px;
-  border-radius: 10px;
-  background-color: @card_bg_color;
-  border: 1px solid alpha(@window_fg_color, 0.07);
-}
-.supermgr-window { font-size: 13px; background: @window_bg_color; color: @window_fg_color; }
-.supermgr-window headerbar {
-    min-height: 46px;
+.supermgr-window {
+    font-size: 13px;
     background: @window_bg_color;
-    box-shadow: none;
-    border-bottom: 1px solid alpha(@window_fg_color, 0.07);
+    color: @window_fg_color;
 }
-.supermgr-list-pane { background: @sidebar_bg_color; }
-paned.supermgr-split > separator { min-width: 3px; background: alpha(@window_fg_color, 0.10); }
-paned.supermgr-split > separator:hover { background: @accent_bg_color; }
-.supermgr-nav { background: @sidebar_bg_color; padding: 4px 8px; }
+.supermgr-window headerbar {
+    min-height: 52px;
+    padding: 0 10px;
+    background: @headerbar_bg_color;
+    box-shadow: none;
+    border-bottom: 1px solid alpha(@window_fg_color, 0.06);
+}
+.supermgr-window headerbar button {
+    border-radius: 8px;
+    min-height: 32px;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.supermgr-window headerbar button.flat:hover {
+    background: alpha(@window_fg_color, 0.08);
+}
+.supermgr-window headerbar button.supermgr-cta-btn,
+.supermgr-window headerbar menubutton.supermgr-cta-btn > button {
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 12.5px;
+    background: alpha(@accent_bg_color, 0.16);
+    color: @accent_color;
+    border: 1px solid alpha(@accent_bg_color, 0.34);
+    box-shadow: 0 2px 10px alpha(@accent_bg_color, 0.14);
+}
+.supermgr-window headerbar button.supermgr-cta-btn:hover,
+.supermgr-window headerbar menubutton.supermgr-cta-btn > button:hover {
+    background: alpha(@accent_bg_color, 0.25);
+    border-color: alpha(@accent_bg_color, 0.50);
+}
+
+/* Brand lockup in sidebar header */
+.supermgr-sidebar-header {
+    background: @sidebar_bg_color;
+    border-right: 1px solid alpha(@window_fg_color, 0.06);
+    border-bottom: 1px solid alpha(@window_fg_color, 0.06);
+}
+.supermgr-brand-icon {
+    min-width: 26px;
+    min-height: 26px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, alpha(@accent_bg_color, 0.26), alpha(@accent_bg_color, 0.08));
+    border: 1px solid alpha(@accent_bg_color, 0.34);
+    color: @accent_color;
+}
+.supermgr-brand {
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+}
+
+/* Navigation rail */
+.supermgr-nav {
+    background: @sidebar_bg_color;
+    padding: 6px 10px 14px 10px;
+    border-right: 1px solid alpha(@window_fg_color, 0.06);
+}
 .supermgr-nav list { background: transparent; }
 .supermgr-nav row {
-    min-height: 34px;
+    min-height: 36px;
     padding: 0 10px;
     margin: 2px 0;
-    border-radius: 7px;
+    border-radius: 8px;
     font-weight: 500;
+    color: alpha(@sidebar_fg_color, 0.78);
+    border: 1px solid transparent;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-.supermgr-nav row:selected, .supermgr-nav row.active {
+.supermgr-nav row:hover {
+    background: alpha(@window_fg_color, 0.055);
+    color: @window_fg_color;
+}
+.supermgr-nav row:selected,
+.supermgr-nav row.active {
+    color: @window_fg_color;
+    font-weight: 600;
+    background: linear-gradient(90deg, alpha(@accent_bg_color, 0.17) 0%, alpha(@accent_bg_color, 0.07) 100%);
+    border-color: alpha(@accent_bg_color, 0.24);
+    box-shadow: inset 3px 0 0 @accent_color;
+}
+.supermgr-nav row image {
+    -gtk-icon-size: 16px;
+    opacity: 0.65;
+    transition: opacity 140ms ease, color 140ms ease;
+}
+.supermgr-nav row:hover image { opacity: 0.9; }
+.supermgr-nav row:selected image,
+.supermgr-nav row.active image {
+    opacity: 1.0;
     color: @accent_color;
-    background: alpha(@accent_bg_color, 0.13);
 }
-.supermgr-nav row image { -gtk-icon-size: 16px; opacity: 0.8; }
-.supermgr-section-label { font-size: 10px; letter-spacing: 1px; font-weight: 600; }
-.supermgr-brand { font-size: 13px; font-weight: 650; }
-.supermgr-title { font-size: 24px; font-weight: 650; letter-spacing: -0.5px; }
-.supermgr-detail-header button { min-height: 32px; padding: 3px 18px; border-radius: 9px; }
-.supermgr-hero {
-    padding: 22px;
-    background: @card_bg_color;
-    border: 1px solid alpha(@window_fg_color, 0.07);
-    border-radius: 14px;
-    box-shadow: 0 2px 8px alpha(black, 0.03);
+.supermgr-nav-count {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: alpha(@window_fg_color, 0.06);
+    color: alpha(@sidebar_fg_color, 0.62);
 }
-.supermgr-hero-icon {
-    padding: 14px;
-    border-radius: 12px;
+.supermgr-nav row.active .supermgr-nav-count {
+    background: alpha(@accent_bg_color, 0.20);
     color: @accent_color;
-    background: alpha(@accent_bg_color, 0.10);
 }
-.supermgr-card > box > box > label { font-size: 11px; font-weight: 600; }
-.supermgr-card list.boxed-list {
-    border-radius: 12px;
-    box-shadow: 0 0 0 1px alpha(@window_fg_color, 0.07);
-}
-.supermgr-card row { min-height: 42px; }
-.supermgr-card row .title { font-size: 12px; }
-.supermgr-card row .subtitle { font-size: 11px; }
-.supermgr-card row:not(:last-child) { border-bottom-color: alpha(@window_fg_color, 0.05); }
-.supermgr-card switch { min-height: 20px; min-width: 36px; }
-.supermgr-pill {
-    padding: 3px 9px;
-    border-radius: 6px;
-    background: alpha(currentColor, 0.09);
-    font-size: 11px;
-}
-.supermgr-badge {
-    padding: 2px 7px;
-    border-radius: 5px;
-    background: alpha(currentColor, 0.07);
+
+.supermgr-section-label {
     font-size: 10px;
+    letter-spacing: 1.3px;
+    font-weight: 700;
+    opacity: 0.48;
 }
-.supermgr-profile-list { padding: 8px; background: transparent; }
+
+/* Split list pane */
+.supermgr-list-pane {
+    background: @secondary_sidebar_bg_color;
+}
+paned.supermgr-split > separator {
+    min-width: 1px;
+    background: alpha(@window_fg_color, 0.07);
+    transition: background 140ms ease;
+}
+paned.supermgr-split > separator:hover {
+    background: @accent_bg_color;
+}
+
+.supermgr-list-header {
+    padding: 16px 14px 6px 16px;
+}
+.supermgr-list-heading {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.35px;
+}
+.supermgr-list-header button {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 4px;
+    border-radius: 7px;
+    opacity: 0.72;
+    transition: opacity 140ms ease, background 140ms ease;
+}
+.supermgr-list-header button:hover {
+    opacity: 1.0;
+    background: alpha(@window_fg_color, 0.08);
+}
+
+.supermgr-profile-search {
+    margin: 6px 12px 8px 12px;
+    min-height: 36px;
+    border-radius: 9px;
+    background: alpha(@window_fg_color, 0.045);
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    box-shadow: none;
+    transition: border-color 140ms ease, background 140ms ease;
+}
+.supermgr-profile-search:focus-within {
+    background: alpha(@window_fg_color, 0.065);
+    border-color: alpha(@accent_bg_color, 0.55);
+    box-shadow: 0 0 0 2px alpha(@accent_bg_color, 0.16);
+}
+
+/* Scannable list rows */
+.supermgr-profile-list {
+    padding: 4px 8px 14px 8px;
+    background: transparent;
+}
 .supermgr-profile-list row {
-    padding: 9px 8px;
-    margin: 3px 0;
+    padding: 8px 8px;
+    margin: 2px 0;
     border-radius: 10px;
     border: 1px solid transparent;
+    transition: background 140ms ease, border-color 140ms ease;
+}
+.supermgr-profile-list row:hover {
+    background: alpha(@window_fg_color, 0.045);
+    border-color: alpha(@window_fg_color, 0.05);
 }
 .supermgr-profile-list row:selected {
     color: @window_fg_color;
-    background: alpha(@accent_bg_color, 0.09);
-    border-color: alpha(@accent_bg_color, 0.22);
+    background: linear-gradient(90deg, alpha(@accent_bg_color, 0.15) 0%, alpha(@accent_bg_color, 0.06) 100%);
+    border-color: alpha(@accent_bg_color, 0.30);
+    box-shadow: inset 3px 0 0 @accent_color;
 }
-.supermgr-profile-list row .title { font-size: 13px; font-weight: 600; }
-.supermgr-profile-list row .subtitle { font-size: 11px; }
-.supermgr-profile-list row button { min-width: 20px; min-height: 24px; padding: 2px; }
-.supermgr-profile-list row .supermgr-pill { padding: 2px; background: transparent; }
-.supermgr-profile-list row .supermgr-pill label { font-size: 10px; }
-.supermgr-profile-search { margin: 8px 14px 4px; border-radius: 8px; }
-.supermgr-list-heading { font-size: 18px; font-weight: 650; margin: 18px 18px 4px; }
-.supermgr-notice { padding: 12px 16px; border-radius: 10px; background: alpha(currentColor, 0.06); }
+.supermgr-profile-list row .title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.1px;
+}
+.supermgr-profile-list row .subtitle {
+    font-size: 11.5px;
+    opacity: 0.62;
+}
+.supermgr-profile-list row.supermgr-host-row .subtitle {
+    font-family: monospace;
+    font-size: 11px;
+}
+.supermgr-profile-list row button {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 2px;
+    border-radius: 7px;
+    opacity: 0.48;
+    transition: opacity 140ms ease, background 140ms ease;
+}
+.supermgr-profile-list row:hover button,
+.supermgr-profile-list row:selected button {
+    opacity: 0.9;
+}
+.supermgr-profile-list row button:hover {
+    background: alpha(@window_fg_color, 0.10);
+}
+.supermgr-row-icon {
+    min-width: 30px;
+    min-height: 30px;
+    border-radius: 8px;
+    background: alpha(@window_fg_color, 0.055);
+    border: 1px solid alpha(@window_fg_color, 0.06);
+    color: alpha(@window_fg_color, 0.82);
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.supermgr-row-icon.dim-label image {
+    opacity: 0.45;
+}
+.supermgr-row-icon.success {
+    background: alpha(@success_bg_color, 0.16);
+    border-color: alpha(@success_bg_color, 0.34);
+    color: @success_color;
+}
+.supermgr-profile-list row:selected .supermgr-row-icon {
+    background: alpha(@accent_bg_color, 0.16);
+    border-color: alpha(@accent_bg_color, 0.32);
+    color: @accent_color;
+}
+
+/* Status pills, dots, badges */
+.supermgr-status-dot {
+    min-width: 7px;
+    min-height: 7px;
+    border-radius: 999px;
+    background: currentColor;
+    box-shadow: 0 0 8px alpha(currentColor, 0.55);
+}
+.supermgr-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: alpha(currentColor, 0.12);
+    border: 1px solid alpha(currentColor, 0.24);
+    font-size: 11px;
+    font-weight: 600;
+}
+.supermgr-profile-list row .supermgr-pill {
+    padding: 2px 8px;
+    font-size: 10px;
+}
+.supermgr-badge {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: alpha(currentColor, 0.09);
+    border: 1px solid alpha(currentColor, 0.14);
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+/* Detail canvas, hero header, cards, metrics */
+.supermgr-page-title {
+    font-size: 26px;
+    font-weight: 750;
+    letter-spacing: -0.7px;
+}
+.supermgr-title {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.55px;
+}
+.supermgr-detail-header button {
+    min-height: 34px;
+    padding: 4px 18px;
+    border-radius: 9px;
+    font-weight: 600;
+}
+button.suggested-action {
+    border-radius: 9px;
+    font-weight: 600;
+    box-shadow: 0 3px 14px alpha(@accent_bg_color, 0.30);
+    transition: filter 140ms ease, box-shadow 140ms ease;
+}
+button.suggested-action:hover {
+    box-shadow: 0 4px 18px alpha(@accent_bg_color, 0.42);
+}
+button.destructive-action {
+    border-radius: 9px;
+    font-weight: 600;
+    background: alpha(@destructive_bg_color, 0.16);
+    color: @destructive_color;
+    border: 1px solid alpha(@destructive_bg_color, 0.34);
+    transition: background 140ms ease, border-color 140ms ease;
+}
+button.destructive-action:hover {
+    background: alpha(@destructive_bg_color, 0.26);
+    border-color: alpha(@destructive_bg_color, 0.50);
+}
+
+.supermgr-hero {
+    padding: 22px 24px;
+    background-color: @card_bg_color;
+    background-image: linear-gradient(135deg, alpha(@accent_bg_color, 0.07) 0%, transparent 58%);
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    border-radius: 16px;
+    box-shadow: 0 10px 28px alpha(black, 0.22);
+}
+.supermgr-hero-icon {
+    padding: 13px;
+    border-radius: 12px;
+    color: @accent_color;
+    background: linear-gradient(135deg, alpha(@accent_bg_color, 0.20), alpha(@accent_bg_color, 0.07));
+    border: 1px solid alpha(@accent_bg_color, 0.26);
+}
+
+.supermgr-card > box > box > label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    opacity: 0.72;
+}
+.supermgr-card list.boxed-list,
+list.boxed-list {
+    border-radius: 12px;
+    background: @card_bg_color;
+    box-shadow: 0 0 0 1px alpha(@window_fg_color, 0.075), 0 6px 20px alpha(black, 0.14);
+}
+.supermgr-card row,
+list.boxed-list > row {
+    min-height: 36px;
+    transition: background 120ms ease;
+}
+.supermgr-card row > box.header,
+list.boxed-list > row > box.header {
+    min-height: 34px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+.supermgr-card row > box.header > box.title,
+list.boxed-list > row > box.header > box.title {
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+.supermgr-card row .title,
+list.boxed-list > row .title {
+    font-size: 12.5px;
+    font-weight: 500;
+}
+.supermgr-card row .subtitle,
+list.boxed-list > row .subtitle {
+    font-size: 11px;
+    opacity: 0.66;
+}
+.supermgr-card row:not(:last-child),
+list.boxed-list > row:not(:last-child) {
+    border-bottom-color: alpha(@window_fg_color, 0.06);
+}
+.supermgr-card switch,
+list.boxed-list switch {
+    min-height: 18px;
+    min-width: 34px;
+}
+
+/* Crisp, slim dropdowns and inline action buttons across all pages */
+dropdown > button.toggle,
+list.boxed-list > row dropdown > button.toggle {
+    min-height: 24px;
+    padding: 1px 9px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 500;
+    background: alpha(@window_fg_color, 0.05);
+    border: 1px solid alpha(@window_fg_color, 0.09);
+    box-shadow: none;
+    transition: background 140ms ease, border-color 140ms ease;
+}
+dropdown > button.toggle > box,
+list.boxed-list > row dropdown > button.toggle > box {
+    min-height: 20px;
+    padding: 0;
+}
+dropdown > button.toggle:hover,
+list.boxed-list > row dropdown > button.toggle:hover {
+    background: alpha(@window_fg_color, 0.09);
+    border-color: alpha(@window_fg_color, 0.16);
+}
+list.boxed-list > row button:not(.flat),
+preferencesgroup > box > box button:not(.flat) {
+    min-height: 26px;
+    padding: 1px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+}
+searchentry {
+    min-height: 30px;
+    border-radius: 8px;
+}
+
+.supermgr-metric {
+    padding: 16px 18px;
+    border-radius: 12px;
+    background-color: @card_bg_color;
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    box-shadow: 0 4px 14px alpha(black, 0.14);
+}
+
+.supermgr-chat-surface {
+    background: @card_bg_color;
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    border-radius: 14px;
+}
+.supermgr-chat-text, .supermgr-chat-text text { background: transparent; }
+
+.supermgr-notice {
+    padding: 12px 16px;
+    border-radius: 11px;
+    background: alpha(currentColor, 0.08);
+    border: 1px solid alpha(currentColor, 0.16);
+}
+
+.supermgr-empty-state image.icon {
+    opacity: 0.35;
+    margin-bottom: 6px;
+}
+.supermgr-empty-state .title-1 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+}
+.supermgr-empty-state .description {
+    opacity: 0.65;
+}
+
+/* Compact, crisp modal dialogs */
+dialog > contents,
+dialog.floating > contents,
+sheet > box {
+    border-radius: 14px;
+    border: 1px solid alpha(@window_fg_color, 0.11);
+    box-shadow: 0 18px 48px alpha(black, 0.50);
+}
+dialog headerbar {
+    min-height: 40px;
+    padding: 0 8px;
+    background: @dialog_bg_color;
+    box-shadow: none;
+    border-bottom: 1px solid alpha(@window_fg_color, 0.06);
+}
+dialog headerbar .title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.15px;
+}
+dialog headerbar button {
+    min-height: 28px;
+    padding: 0 11px;
+    border-radius: 7px;
+    font-size: 12px;
+}
+dialog preferencespage > scrolledwindow > viewport > clamp > box {
+    margin: 12px 14px;
+}
+dialog preferencesgroup > box > box > label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    opacity: 0.72;
+}
+dialog list.boxed-list {
+    border-radius: 11px;
+    background: @card_bg_color;
+    box-shadow: 0 0 0 1px alpha(@window_fg_color, 0.08);
+}
+dialog list.boxed-list row,
+dialog .supermgr-card row {
+    min-height: 38px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+dialog row .title {
+    font-size: 12.5px;
+    font-weight: 500;
+}
+dialog row .subtitle {
+    font-size: 11px;
+    opacity: 0.65;
+}
+dialog switch {
+    min-height: 18px;
+    min-width: 34px;
+}
+dialog button:not(.flat) {
+    min-height: 30px;
+    padding: 2px 13px;
+    border-radius: 8px;
+    font-size: 12.5px;
+}
+dialog.alert button {
+    min-height: 34px;
+    border-radius: 9px;
+}
 "#;
 
-/// Install [`STYLESHEET`], and the desktop's palette where there is one.
+/// Install [`STYLESHEET`], layered over the curated Obsidian / Precision theme
+/// tokens (following the desktop accent colour where available).
 ///
 /// Both go in at `APPLICATION` priority, which is above the theme's — that is
-/// what lets the palette's `@define-color` lines replace libadwaita's own
-/// values rather than being ignored by them.
+/// what lets our `@define-color` tokens replace libadwaita's defaults cleanly.
 ///
 /// # Panics
 ///
@@ -790,31 +1240,23 @@ paned.supermgr-split > separator:hover { background: @accent_bg_color; }
 pub fn install_stylesheet() {
     let display = gtk4::gdk::Display::default().expect("a display, since a window is being built");
 
-    // The desktop's colours first, so the shapes below are layered on a
-    // palette that already matches the surrounding desktop.
-    if let Some(palette) = super::palette::desktop_palette() {
-        let colours = gtk4::CssProvider::new();
-        let manager = adw::StyleManager::default();
-        let refresh = move |manager: &adw::StyleManager, provider: &gtk4::CssProvider| {
-            // A forced Light choice must not keep the desktop's dark colours.
-            provider.load_from_string(
-                if manager.is_dark() == palette.is_dark() {
-                    palette.to_css()
-                } else {
-                    String::new()
-                }
-                .as_str(),
-            );
-        };
-        refresh(&manager, &colours);
-        let live_colours = colours.clone();
-        manager.connect_dark_notify(move |manager| refresh(manager, &live_colours));
-        gtk4::style_context_add_provider_for_display(
-            &display,
-            &colours,
-            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
+    let desktop_accent = super::palette::desktop_palette().map(|p| (p.accent_bg, p.accent_fg));
+    let colours = gtk4::CssProvider::new();
+    let manager = adw::StyleManager::default();
+    let refresh = move |manager: &adw::StyleManager, provider: &gtk4::CssProvider| {
+        provider.load_from_string(&super::palette::app_theme_css(
+            manager.is_dark(),
+            desktop_accent,
+        ));
+    };
+    refresh(&manager, &colours);
+    let live_colours = colours.clone();
+    manager.connect_dark_notify(move |manager| refresh(manager, &live_colours));
+    gtk4::style_context_add_provider_for_display(
+        &display,
+        &colours,
+        gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
 
     let provider = gtk4::CssProvider::new();
     provider.load_from_string(STYLESHEET);

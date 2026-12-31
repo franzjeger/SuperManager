@@ -151,7 +151,7 @@ fn web_admin_url(host: &HostSummary) -> Option<String> {
 pub fn build_ssh_host_list() -> gtk4::ListBox {
     gtk4::ListBox::builder()
         .selection_mode(gtk4::SelectionMode::Single)
-        .css_classes(["navigation-sidebar"])
+        .css_classes(["navigation-sidebar", "supermgr-profile-list"])
         .build()
 }
 
@@ -252,10 +252,11 @@ pub fn populate_ssh_host_list(
             .selectable(false)
             .activatable(false)
             .build();
-        let header_label = design::section_caps(group_name);
-        header_label.set_margin_top(8);
+        let header_label =
+            design::section_caps(&format!("{} \u{b7} {}", group_name, hosts_in_group.len()));
+        header_label.set_margin_top(10);
         header_label.set_margin_bottom(4);
-        header_label.set_margin_start(12);
+        header_label.set_margin_start(10);
         header_row.set_child(Some(&header_label));
         list_box.append(&header_row);
         host_row_map.push(None);
@@ -270,16 +271,10 @@ pub fn populate_ssh_host_list(
                 .title_lines(1)
                 .subtitle_lines(1)
                 .activatable(true)
+                .tooltip_text(format!("{} — {}", host.label, view.meta))
                 .build();
+            row.add_css_class("supermgr-host-row");
             row.set_widget_name(&host.id.to_string());
-
-            // Reachability, in the shared vocabulary rather than as a
-            // bullet character with a colour class hung on it.
-            let health_icon = gtk4::Image::from_icon_name(view.status.icon_name());
-            health_icon.set_pixel_size(12);
-            health_icon.add_css_class(view.status.style_class());
-            health_icon.set_tooltip_text(Some(view.status.label()));
-            row.add_prefix(&health_icon);
 
             let icon = match host.device_type {
                 supermgr_core::ssh::DeviceType::Linux
@@ -292,12 +287,8 @@ pub fn populate_ssh_host_list(
                 | supermgr_core::ssh::DeviceType::Sophos => design::icons::SHIELD,
                 supermgr_core::ssh::DeviceType::UniFi => design::icons::WIRELESS,
             };
-            row.add_prefix(&design::icon(icon));
+            row.add_prefix(&design::row_icon_chip(icon, None));
 
-            // Pinned hosts used to be marked by prefixing a star to the
-            // title, which made the star part of the name — it sorted, it
-            // searched, and it copied. It is a property of the row, so it
-            // lives in the row's furniture.
             if host.pinned {
                 let star = gtk4::Image::from_icon_name("starred-symbolic");
                 star.set_pixel_size(12);
@@ -306,65 +297,15 @@ pub fn populate_ssh_host_list(
                 row.add_suffix(&star);
             }
 
-            // Only the hosts that need attention are marked. A pill on every
-            // reachable host would be wallpaper.
+            // One clean status signal per row — never a duplicate prefix icon
+            // plus a heavy badge.
             if view.show_pill {
-                row.add_suffix(&design::status_pill(view.status, "Unreachable"));
+                row.add_suffix(&design::status_pill(view.status, "Offline"));
+            } else if view.status == Status::Connected {
+                row.add_suffix(&design::status_dot(view.status, "Reachable"));
             }
 
-            // Delete button.
-            let delete_btn = gtk4::Button::builder()
-                .icon_name("user-trash-symbolic")
-                .tooltip_text("Delete host")
-                .css_classes(["flat"])
-                .valign(gtk4::Align::Center)
-                .build();
-            row.add_suffix(&delete_btn);
-
-            let host_id = host.id.to_string();
-            let host_label = host.label.clone();
-            let window_c = window.clone();
-            let rt_c = rt.clone();
-            let tx_c = tx.clone();
-            delete_btn.connect_clicked(move |_| {
-                let dialog = adw::AlertDialog::new(
-                    Some(&format!("Delete host \"{}\"?", host_label)),
-                    Some("This cannot be undone."),
-                );
-                dialog.add_response("cancel", "Cancel");
-                dialog.add_response("delete", "Delete");
-                dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-                dialog.set_default_response(Some("cancel"));
-                dialog.set_close_response("cancel");
-
-                let host_id = host_id.clone();
-                let rt = rt_c.clone();
-                let tx = tx_c.clone();
-                dialog.connect_response(Some("delete"), move |_dlg, _resp| {
-                    let host_id = host_id.clone();
-                    let tx = tx.clone();
-                    rt.spawn(async move {
-                        let msg = match dbus_ssh_delete_host(host_id.clone()).await {
-                            Ok(()) => {
-                                info!("deleted SSH host {}", host_id);
-                                let hosts = crate::dbus_client::dbus_ssh_list_hosts()
-                                    .await
-                                    .unwrap_or_default();
-                                AppMsg::SshHostsRefreshed(hosts)
-                            }
-                            Err(e) => {
-                                error!("delete SSH host failed: {:#}", e);
-                                AppMsg::OperationFailed(e.to_string())
-                            }
-                        };
-                        tx.send(msg).ok();
-                    });
-                });
-
-                dialog.present(Some(&window_c));
-            });
-
-            // ----- Right-click context menu -----
+            // ----- Context menu + subtle overflow button -----
             {
                 let host_id = host.id.to_string();
                 let host_label = host.label.clone();
@@ -383,6 +324,15 @@ pub fn populate_ssh_host_list(
                     let action_path = format!("host-ctx.{id}");
                     menu_model.append(Some(label), Some(&action_path));
                 }
+
+                let actions = gtk4::MenuButton::builder()
+                    .icon_name("view-more-symbolic")
+                    .tooltip_text("Host actions")
+                    .css_classes(["flat"])
+                    .valign(gtk4::Align::Center)
+                    .menu_model(&menu_model)
+                    .build();
+                row.add_suffix(&actions);
 
                 let popover = gtk4::PopoverMenu::from_model(Some(&menu_model));
                 popover.set_has_arrow(true);

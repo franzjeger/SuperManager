@@ -329,20 +329,27 @@ pub fn build_ui(
     ssh_hosts_add_group.set_visible(false);
     popover.set_child(Some(&pop_box));
 
-    let add_menu_btn = gtk4::MenuButton::builder()
+    let add_btn_content = adw::ButtonContent::builder()
         .icon_name("list-add-symbolic")
+        .label("New VPN")
+        .build();
+    let add_menu_btn = gtk4::MenuButton::builder()
+        .child(&add_btn_content)
         .tooltip_text("Add")
+        .css_classes(["supermgr-cta-btn"])
         .popover(&popover)
         .build();
 
     let logs_btn = gtk4::Button::builder()
-        .icon_name(design::icon_name(design::icons::TERMINAL))
+        .icon_name("document-open-recent-symbolic")
         .tooltip_text("View daemon logs")
+        .css_classes(["flat"])
         .build();
 
     let settings_btn = gtk4::Button::builder()
         .icon_name("preferences-system-symbolic")
         .tooltip_text("Settings")
+        .css_classes(["flat"])
         .build();
 
     // --- Primary (hamburger) menu with About action --------------------------
@@ -352,6 +359,7 @@ pub fn build_ui(
     let hamburger_btn = gtk4::MenuButton::builder()
         .icon_name("open-menu-symbolic")
         .tooltip_text("Main menu")
+        .css_classes(["flat"])
         .menu_model(&primary_menu)
         .primary(true)
         .build();
@@ -556,10 +564,8 @@ pub fn build_ui(
     let ssh_host_list = ssh::host_tree::build_ssh_host_list();
 
     let ssh_host_search = gtk4::SearchEntry::builder()
-        .placeholder_text("Filter hosts\u{2026}")
-        .margin_start(8)
-        .margin_end(8)
-        .margin_top(8)
+        .placeholder_text("Search hosts\u{2026}")
+        .css_classes(["supermgr-profile-search"])
         .build();
     {
         let ssh_host_list = ssh_host_list.clone();
@@ -597,17 +603,13 @@ pub fn build_ui(
 
     // Sync to ~/.ssh/config button.
     let ssh_config_sync_btn = gtk4::Button::builder()
-        .icon_name("document-save-symbolic")
+        .icon_name("emblem-synchronizing-symbolic")
         .tooltip_text("Sync hosts to ~/.ssh/config")
         .css_classes(["flat"])
         .build();
-    let ssh_host_header = gtk4::Box::builder()
-        .orientation(gtk4::Orientation::Horizontal)
-        .build();
-    ssh_host_search.set_hexpand(true);
     // Batch command button.
     let ssh_batch_btn = gtk4::Button::builder()
-        .icon_name(design::icon_name(design::icons::TERMINAL))
+        .icon_name("system-run-symbolic")
         .tooltip_text("Run command on multiple hosts")
         .css_classes(["flat"])
         .build();
@@ -621,7 +623,18 @@ pub fn build_ui(
         });
     }
 
-    ssh_host_header.append(&ssh_host_search);
+    let ssh_host_header = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .spacing(4)
+        .css_classes(["supermgr-list-header"])
+        .build();
+    let ssh_host_heading = gtk4::Label::builder()
+        .label("SSH Hosts")
+        .xalign(0.0)
+        .hexpand(true)
+        .css_classes(["supermgr-list-heading"])
+        .build();
+    ssh_host_header.append(&ssh_host_heading);
     ssh_host_header.append(&ssh_batch_btn);
     ssh_host_header.append(&ssh_config_sync_btn);
 
@@ -651,6 +664,7 @@ pub fn build_ui(
         .orientation(gtk4::Orientation::Vertical)
         .build();
     hosts_sidebar_box.append(&ssh_host_header);
+    hosts_sidebar_box.append(&ssh_host_search);
     hosts_sidebar_box.append(&ssh_host_scroll);
 
     let hosts_sidebar_page = adw::NavigationPage::builder()
@@ -663,9 +677,21 @@ pub fn build_ui(
     let hosts_content_stack = gtk4::Stack::new();
     let hosts_empty_status = design::empty_state(
         "computer-symbolic",
-        "No host selected",
-        "Pick a host from the list to see how it connects, or use + to add one.",
+        "Select a host",
+        "Choose an SSH host on the left to inspect its connection details, run diagnostics, or launch a terminal.",
     );
+    {
+        let empty_add_host = gtk4::Button::builder()
+            .label("Add SSH Host")
+            .halign(gtk4::Align::Center)
+            .css_classes(["suggested-action", "pill"])
+            .build();
+        let add_btn = ssh_add_host_btn.clone();
+        empty_add_host.connect_clicked(move |_| {
+            add_btn.emit_clicked();
+        });
+        hosts_empty_status.set_child(Some(&empty_add_host));
+    }
     hosts_content_stack.add_named(&hosts_empty_status, Some("empty"));
     hosts_content_stack.add_named(&ssh_host_detail_widget, Some("host-detail"));
     hosts_content_stack.set_visible_child_name("empty");
@@ -675,7 +701,7 @@ pub fn build_ui(
         .child(&hosts_content_stack)
         .build();
 
-    let hosts_split = layout::split(&hosts_sidebar_page, &hosts_content_page, 320);
+    let hosts_split = layout::split(&hosts_sidebar_page, &hosts_content_page, 368);
     layout::remember_split(&hosts_split, &app_settings, "hosts");
 
     view_stack.add_titled(&hosts_split, Some("hosts"), "Hosts");
@@ -688,10 +714,8 @@ pub fn build_ui(
     let ssh_key_list = ssh::key_list::build_ssh_key_list();
 
     let ssh_key_search = gtk4::SearchEntry::builder()
-        .placeholder_text("Filter keys\u{2026}")
-        .margin_start(8)
-        .margin_end(8)
-        .margin_top(8)
+        .placeholder_text("Search keys\u{2026}")
+        .css_classes(["supermgr-profile-search"])
         .build();
     {
         let ssh_key_list = ssh_key_list.clone();
@@ -723,6 +747,18 @@ pub fn build_ui(
     let keys_sidebar_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .build();
+    let keys_header = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .css_classes(["supermgr-list-header"])
+        .build();
+    let keys_heading = gtk4::Label::builder()
+        .label("SSH Keys")
+        .xalign(0.0)
+        .hexpand(true)
+        .css_classes(["supermgr-list-heading"])
+        .build();
+    keys_header.append(&keys_heading);
+    keys_sidebar_box.append(&keys_header);
     keys_sidebar_box.append(&ssh_key_search);
     keys_sidebar_box.append(&ssh_key_scroll);
 
@@ -736,9 +772,21 @@ pub fn build_ui(
     let keys_content_stack = gtk4::Stack::new();
     let keys_empty_status = design::empty_state(
         "dialog-password-symbolic",
-        "No key selected",
-        "Pick a key from the list to see its fingerprint and where it is deployed.",
+        "Select a key",
+        "Pick an SSH key on the left to inspect its fingerprint, copy the public key, or deploy it to hosts.",
     );
+    {
+        let empty_gen_key = gtk4::Button::builder()
+            .label("Generate SSH Key")
+            .halign(gtk4::Align::Center)
+            .css_classes(["suggested-action", "pill"])
+            .build();
+        let gen_btn = ssh_gen_key_btn.clone();
+        empty_gen_key.connect_clicked(move |_| {
+            gen_btn.emit_clicked();
+        });
+        keys_empty_status.set_child(Some(&empty_gen_key));
+    }
     keys_content_stack.add_named(&keys_empty_status, Some("empty"));
     keys_content_stack.add_named(&ssh_key_detail_widget, Some("key-detail"));
     keys_content_stack.set_visible_child_name("empty");
@@ -953,6 +1001,7 @@ pub fn build_ui(
         let ssh_keys_add_group = ssh_keys_add_group.clone();
         let ssh_hosts_add_group = ssh_hosts_add_group.clone();
         let add_menu_btn = add_menu_btn.clone();
+        let add_btn_content = add_btn_content.clone();
         let rt = rt.clone();
         let tx = tx.clone();
         let nav_compliance_view = std::rc::Rc::clone(&compliance_view);
@@ -1029,18 +1078,21 @@ pub fn build_ui(
                     vpn_add_group.set_visible(true);
                     ssh_keys_add_group.set_visible(false);
                     ssh_hosts_add_group.set_visible(false);
+                    add_btn_content.set_label("New VPN");
                     add_menu_btn.set_visible(true);
                 }
                 "hosts" => {
                     vpn_add_group.set_visible(false);
                     ssh_keys_add_group.set_visible(false);
                     ssh_hosts_add_group.set_visible(true);
+                    add_btn_content.set_label("New Host");
                     add_menu_btn.set_visible(true);
                 }
                 "keys" => {
                     vpn_add_group.set_visible(false);
                     ssh_keys_add_group.set_visible(true);
                     ssh_hosts_add_group.set_visible(false);
+                    add_btn_content.set_label("New Key");
                     add_menu_btn.set_visible(true);
                 }
                 _ => {
@@ -1066,11 +1118,19 @@ pub fn build_ui(
     // long before the shell that carries the toolbar.
     vpn_detail.status.toolbar_slot = shell.vpn_status.clone();
 
-    shell.header_end.append(&settings_btn);
-    shell.header_end.append(&logs_btn);
-    shell.header_end.append(&notif_btn);
     shell.header_end.append(&add_menu_btn);
+    shell.header_end.append(&notif_btn);
+    shell.header_end.append(&logs_btn);
+    shell.header_end.append(&settings_btn);
     shell.header_end.append(&hamburger_btn);
+
+    let shell_counts = std::rc::Rc::clone(&shell.counts);
+    {
+        let s = app_state.lock().unwrap_or_else(|e| e.into_inner());
+        shell::set_nav_count(&shell_counts, "vpn", s.profiles.len());
+        shell::set_nav_count(&shell_counts, "hosts", s.hosts.len());
+        shell::set_nav_count(&shell_counts, "keys", s.ssh_keys.len());
+    }
 
     let main_toolbar = shell.widget.clone();
 
@@ -3047,6 +3107,7 @@ pub fn build_ui(
     let rx_dashboard_stack = dashboard_stack.clone();
     let rx_notif_list = notif_list.clone();
     let rx_notif_btn = notif_btn.clone();
+    let rx_shell_counts = std::rc::Rc::clone(&shell_counts);
 
     let prev_state_init: VpnState = {
         let s = rx_app_state.lock().unwrap_or_else(|e| e.into_inner());
@@ -3055,7 +3116,9 @@ pub fn build_ui(
     let mut rx_prev_state = prev_state_init;
 
     glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
+        let mut received_any = false;
         while let Ok(msg) = rx.try_recv() {
+            received_any = true;
             match msg {
                 // === VPN messages =========================================
                 AppMsg::DaemonConnected { profiles, state } => {
@@ -4068,6 +4131,12 @@ pub fn build_ui(
                 AppMsg::ProvisioningConfigGenerated(_) => {}
                 AppMsg::ProvisioningPushDone => {}
             }
+        }
+        if received_any {
+            let s = rx_app_state.lock().unwrap_or_else(|e| e.into_inner());
+            shell::set_nav_count(&rx_shell_counts, "vpn", s.profiles.len());
+            shell::set_nav_count(&rx_shell_counts, "hosts", s.hosts.len());
+            shell::set_nav_count(&rx_shell_counts, "keys", s.ssh_keys.len());
         }
         glib::ControlFlow::Continue
     });

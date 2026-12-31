@@ -9,13 +9,17 @@ pub(super) fn show(
 ) {
     let dialog = adw::Dialog::builder()
         .title("Tailscale settings")
-        .content_width(660)
-        .content_height(700)
+        .content_width(480)
+        .content_height(500)
         .build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     let (scroll, body) = design::detail_body();
-    body.set_spacing(20);
+    body.set_margin_top(14);
+    body.set_margin_bottom(14);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+    body.set_spacing(14);
     toolbar.set_content(Some(&scroll));
     let group = design::card("Network and access");
     let mut toggles = Vec::new();
@@ -104,11 +108,11 @@ pub(super) fn show(
         .build();
     let footer = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
-        .spacing(10)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_top(12)
-        .margin_bottom(16)
+        .spacing(8)
+        .margin_start(16)
+        .margin_end(16)
+        .margin_top(8)
+        .margin_bottom(12)
         .build();
     footer.append(&result);
     let apply = gtk4::Button::builder()
