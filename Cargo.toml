@@ -78,7 +78,7 @@ sha2        = "0.11"
 # SSH key generation, parsing, fingerprinting (RustCrypto)
 ssh-key     = { version = "0.6",  features = ["ed25519", "rsa", "std", "rand_core", "getrandom"] }
 # RSA key generation with bit-size control
-rsa         = { version = "0.9",  features = ["std"] }
+rsa         = { version = "0.10",  features = ["std"] }
 # Async SSH client (pure Rust, tokio-native). Its key handling, formerly the
 # separate russh-keys crate, is `russh::keys`.
 russh       = "0.65.1"
