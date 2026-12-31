@@ -1532,7 +1532,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
 dependencies = [
  "const-oid 0.9.6",
- "pem-rfc7468 0.7.0",
  "zeroize",
 ]
 
@@ -7719,7 +7718,7 @@ dependencies = [
  "proptest",
  "rand 0.10.3",
  "reqwest",
- "rsa 0.9.10",
+ "rsa 0.10.0",
  "russh",
  "russh-sftp",
  "security-framework",
@@ -7801,7 +7800,7 @@ dependencies = [
  "nix 0.31.3",
  "rand 0.10.3",
  "reqwest",
- "rsa 0.9.10",
+ "rsa 0.10.0",
  "rtnetlink",
  "russh",
  "russh-sftp",
@@ -7847,7 +7846,7 @@ dependencies = [
  "ipnet",
  "log",
  "reqwest",
- "rsa 0.9.10",
+ "rsa 0.10.0",
  "russh",
  "russh-sftp",
  "serde",
