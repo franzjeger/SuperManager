@@ -32,6 +32,7 @@
 #![deny(missing_docs)]
 
 mod audit;
+mod backup;
 mod backup_retention;
 mod daemon;
 mod docs;

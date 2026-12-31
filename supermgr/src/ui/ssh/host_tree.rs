@@ -31,14 +31,49 @@ pub struct HostRowView {
     pub meta: String,
     /// Whether this row is worth marking with a pill.
     pub show_pill: bool,
+    /// Short label rendered inside the pill when `show_pill` is true.
+    pub pill_label: &'static str,
 }
 
-/// Decide what a host row says.
+/// Decide what a host row says without VPN context.
 ///
 /// `health` is what the reachability probe last found: `Some(true)` reachable,
 /// `Some(false)` unreachable, `None` never probed.
 #[must_use]
+#[allow(dead_code)]
 pub fn host_row_view(host: &HostSummary, health: Option<bool>) -> HostRowView {
+    host_row_view_for_vpn(host, health, None)
+}
+
+/// Decide what a host row says, taking the currently connected VPN tunnel into
+/// account.
+///
+/// A host tied to a specific VPN profile that is currently disconnected is
+/// expected to be unreachable on the local network — marking it with a calm
+/// `VPN off` state avoids false red alarms while still surfacing real failures
+/// once its tunnel is up.
+#[must_use]
+pub fn host_row_view_for_vpn(
+    host: &HostSummary,
+    health: Option<bool>,
+    active_vpn_id: Option<uuid::Uuid>,
+) -> HostRowView {
+    let mut meta = format!("{}@{}", host.username, host.hostname);
+    if host.port != 22 {
+        meta.push_str(&format!(":{}", host.port));
+    }
+
+    if let Some(required_vpn) = host.vpn_profile_id {
+        if active_vpn_id != Some(required_vpn) && health != Some(true) {
+            return HostRowView {
+                status: Status::Disconnected,
+                meta,
+                show_pill: true,
+                pill_label: "VPN off",
+            };
+        }
+    }
+
     let status = match health {
         Some(true) => Status::Connected,
         Some(false) => Status::Error,
@@ -46,21 +81,15 @@ pub fn host_row_view(host: &HostSummary, health: Option<bool>) -> HostRowView {
         None => Status::Unknown,
     };
 
-    // The address as you would type it into ssh(1). The old line built
-    // `"{hostname}{port}  ·  {username}@"` and stopped there, so every row
-    // ended in a dangling `@` with the target it belonged to on the wrong
-    // side of a separator.
-    let mut meta = format!("{}@{}", host.username, host.hostname);
-    if host.port != 22 {
-        meta.push_str(&format!(":{}", host.port));
-    }
-
     HostRowView {
         status,
         meta,
-        // Reachable is the normal case; marking it marks everything. What an
-        // operator scans this list for is the one host that is not answering.
         show_pill: status.is_notable(),
+        pill_label: if status == Status::Error {
+            "Offline"
+        } else {
+            status.label()
+        },
     }
 }
 
@@ -180,6 +209,7 @@ pub fn populate_ssh_host_list(
     tx: &mpsc::Sender<AppMsg>,
     filter: &str,
     health: &std::collections::HashMap<String, bool>,
+    active_vpn_id: Option<uuid::Uuid>,
 ) {
     // Clear.
     let mut child = list_box.first_child();
@@ -271,7 +301,11 @@ pub fn populate_ssh_host_list(
         _row_idx += 1;
 
         for host in hosts_in_group {
-            let view = host_row_view(host, health.get(&host.id.to_string()).copied());
+            let view = host_row_view_for_vpn(
+                host,
+                health.get(&host.id.to_string()).copied(),
+                active_vpn_id,
+            );
 
             let row = adw::ActionRow::builder()
                 .title(&host.label)
@@ -308,7 +342,7 @@ pub fn populate_ssh_host_list(
             // One clean status signal per row — never a duplicate prefix icon
             // plus a heavy badge.
             if view.show_pill {
-                row.add_suffix(&design::status_pill(view.status, "Offline"));
+                row.add_suffix(&design::status_pill(view.status, view.pill_label));
             } else if view.status == Status::Connected {
                 row.add_suffix(&design::status_dot(view.status, "Reachable"));
             }
@@ -685,5 +719,30 @@ mod tests {
         let unreachable = host_row_view(&host(), Some(false));
         assert_eq!(unreachable.status, Status::Error);
         assert!(unreachable.show_pill);
+        assert_eq!(unreachable.pill_label, "Offline");
+    }
+
+    #[test]
+    fn host_behind_inactive_vpn_shows_vpn_off_instead_of_red_error() {
+        let vpn_id = Uuid::new_v4();
+        let mut h = host();
+        h.vpn_profile_id = Some(vpn_id);
+
+        // Inactive VPN + unreachable probe -> calm "VPN off" state, not error.
+        let view = host_row_view_for_vpn(&h, Some(false), None);
+        assert_eq!(view.status, Status::Disconnected);
+        assert!(view.show_pill);
+        assert_eq!(view.pill_label, "VPN off");
+
+        // Active matching VPN + unreachable probe -> genuine red Offline error.
+        let view_active = host_row_view_for_vpn(&h, Some(false), Some(vpn_id));
+        assert_eq!(view_active.status, Status::Error);
+        assert!(view_active.show_pill);
+        assert_eq!(view_active.pill_label, "Offline");
+
+        // Active matching VPN + reachable probe -> green Connected.
+        let view_ok = host_row_view_for_vpn(&h, Some(true), Some(vpn_id));
+        assert_eq!(view_ok.status, Status::Connected);
+        assert!(!view_ok.show_pill);
     }
 }

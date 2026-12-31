@@ -577,6 +577,7 @@ pub fn build_ui(
             let text = entry.text().to_string();
             let s = app_state.lock().unwrap_or_else(|e| e.into_inner());
             let health = s.host_health.clone();
+            let active_vpn = s.vpn_state.profile_id();
             populate_ssh_host_list(
                 &ssh_host_list,
                 &s.hosts,
@@ -586,6 +587,7 @@ pub fn build_ui(
                 &tx,
                 &text,
                 &health,
+                active_vpn,
             );
             drop(s);
             app_state
@@ -828,6 +830,7 @@ pub fn build_ui(
             &tx,
             "",
             &health,
+            s.vpn_state.profile_id(),
         );
     }
 
@@ -3309,10 +3312,21 @@ pub fn build_ui(
                         &rx_tx,
                         &vpn_filter_snap,
                     );
-                    // Re-lock briefly for apply_vpn_state (reads multiple fields).
+                    // Re-lock briefly for apply_vpn_state and VPN-aware host status pills.
                     {
                         let s = rx_app_state.lock().unwrap_or_else(|e| e.into_inner());
                         apply_vpn_state(&rx_vpn_status, &s);
+                        populate_ssh_host_list(
+                            &rx_ssh_host_list,
+                            &s.hosts,
+                            s.selected_ssh_host.as_deref(),
+                            &rx_window,
+                            &rx_rt,
+                            &rx_tx,
+                            &s.ssh_filter,
+                            &s.host_health,
+                            s.vpn_state.profile_id(),
+                        );
                     }
                     push_tray_update(
                         &rx_tray_handle,
@@ -3434,6 +3448,7 @@ pub fn build_ui(
                             &rx_tx,
                             &state.ssh_filter,
                             &state.host_health,
+                            state.vpn_state.profile_id(),
                         );
                         populate_vpn_sidebar(
                             &rx_profile_list,
@@ -3787,6 +3802,7 @@ pub fn build_ui(
                     let s = rx_app_state.lock().unwrap_or_else(|e| e.into_inner());
                     let filter = s.ssh_filter.clone();
                     let health = s.host_health.clone();
+                    let active_vpn = s.vpn_state.profile_id();
                     populate_ssh_host_list(
                         &rx_ssh_host_list,
                         &s.hosts,
@@ -3796,6 +3812,7 @@ pub fn build_ui(
                         &rx_tx,
                         &filter,
                         &health,
+                        active_vpn,
                     );
                     populate_ssh_key_list(
                         &rx_ssh_key_list,
@@ -3870,6 +3887,7 @@ pub fn build_ui(
                     let s = rx_app_state.lock().unwrap_or_else(|e| e.into_inner());
                     let filter = s.ssh_filter.clone();
                     let health = s.host_health.clone();
+                    let active_vpn = s.vpn_state.profile_id();
                     populate_ssh_host_list(
                         &rx_ssh_host_list,
                         &s.hosts,
@@ -3879,6 +3897,7 @@ pub fn build_ui(
                         &rx_tx,
                         &filter,
                         &health,
+                        active_vpn,
                     );
                 }
                 AppMsg::SshHostKeyFetched {
@@ -3919,6 +3938,7 @@ pub fn build_ui(
                         &rx_tx,
                         "",
                         &s.host_health,
+                        s.vpn_state.profile_id(),
                     );
                     drop(s);
                     let mut child = rx_ssh_host_list.first_child();

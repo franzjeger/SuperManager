@@ -36,6 +36,7 @@ use zeroize::Zeroizing;
 const ENVELOPE_VERSION: u32 = 2;
 const ENVELOPE_CIPHER: &str = "aes-256-gcm";
 const ENVELOPE_AAD: &[u8] = b"supermanager-secrets-v2";
+#[cfg(not(test))]
 const SYSTEMD_CRED_NAME: &str = "supermgrd-vault-key";
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -194,13 +195,42 @@ fn load_or_create_vault_key(dir: &Path) -> Result<Zeroizing<[u8; 32]>> {
     }
 
     // 3. Direct 0400 hex key file (fallback / dev / tests).
+    //    When running as root on a systemd host where `systemd-creds` is now
+    //    ready, transparently seal the key into `.vault.key.cred`, verify a
+    //    decrypt round-trip, and remove the raw `.vault.key`.
     let raw_key_path = dir.join(".vault.key");
     if raw_key_path.is_file() {
         let raw = Zeroizing::new(
             std::fs::read(&raw_key_path)
                 .with_context(|| format!("read vault key {}", raw_key_path.display()))?,
         );
-        return parse_key_material(&raw);
+        let key = parse_key_material(&raw)?;
+        #[cfg(not(test))]
+        if nix::unistd::getuid().is_root()
+            && Path::new("/usr/bin/systemd-creds").is_file()
+            && Path::new("/var/lib/systemd/credential.secret").is_file()
+        {
+            match try_systemd_creds_encrypt(&cred_path, &key)
+                .and_then(|()| try_systemd_creds_decrypt(&cred_path))
+            {
+                Ok(roundtrip) if *roundtrip == *key => {
+                    let _ = std::fs::remove_file(&raw_key_path);
+                    tracing::info!(
+                        path = %cred_path.display(),
+                        "upgraded raw .vault.key to host-sealed systemd-creds credential"
+                    );
+                }
+                Ok(_) => {
+                    let _ = std::fs::remove_file(&cred_path);
+                    tracing::warn!("systemd-creds round-trip mismatch; keeping .vault.key");
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&cred_path);
+                    tracing::warn!(error = %e, "could not upgrade .vault.key to systemd-creds");
+                }
+            }
+        }
+        return Ok(key);
     }
 
     // Generate a fresh 256-bit key.

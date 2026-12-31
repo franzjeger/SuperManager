@@ -160,6 +160,7 @@ fn render_linux_preview() {
                 &tx,
                 "",
                 &Default::default(),
+                None,
             );
             let side = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
             side.append(

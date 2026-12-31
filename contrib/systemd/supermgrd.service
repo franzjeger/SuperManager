@@ -40,6 +40,13 @@ CapabilityBoundingSet=CAP_CHOWN CAP_NET_ADMIN CAP_NET_RAW
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 ProtectSystem=strict
 ProtectHome=read-only
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictSUIDSGID=true
 # /tmp/supermgrd is gone: SSH credential files moved to /run/supermgrd-ssh,
 # which RuntimeDirectory= already makes writable. Nothing writes to /tmp.
 ReadWritePaths=-/etc/swanctl/conf.d -/etc/strongswan/swanctl/conf.d
