@@ -918,6 +918,11 @@ mod generated {
         /// Returns a JSON summary `{"profiles": N, "ssh_keys": N, "hosts": N}`.
         async fn import_all(&self, data: &str) -> fdo::Result<String>;
 
+        /// Remove stored credentials from the daemon secret store that are no
+        /// longer referenced by any VPN profile, SSH key, or host.
+        /// Returns a JSON summary `{"pruned": N}`.
+        async fn prune_orphaned_secrets(&self) -> fdo::Result<String>;
+
         // =======================================================================
         // FortiGate config backup
         // =======================================================================

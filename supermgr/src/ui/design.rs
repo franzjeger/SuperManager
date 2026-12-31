@@ -1137,6 +1137,46 @@ searchentry {
 }
 .supermgr-chat-text, .supermgr-chat-text text { background: transparent; }
 
+button.supermgr-prompt-chip {
+    min-height: 28px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    background: alpha(@window_fg_color, 0.05);
+    border: 1px solid alpha(@window_fg_color, 0.10);
+    color: alpha(@window_fg_color, 0.88);
+    box-shadow: none;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+button.supermgr-prompt-chip:hover {
+    background: alpha(@accent_bg_color, 0.14);
+    border-color: alpha(@accent_bg_color, 0.34);
+    color: @accent_color;
+}
+
+.supermgr-device-card {
+    background-color: @card_bg_color;
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    border-radius: 14px;
+    box-shadow: 0 6px 20px alpha(black, 0.16);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.supermgr-device-card:hover {
+    border-color: alpha(@accent_bg_color, 0.34);
+    box-shadow: 0 8px 24px alpha(black, 0.24);
+}
+progressbar.supermgr-metric-bar > trough {
+    min-height: 6px;
+    border-radius: 999px;
+    background: alpha(@window_fg_color, 0.09);
+}
+progressbar.supermgr-metric-bar > trough > progress {
+    min-height: 6px;
+    border-radius: 999px;
+    background: @accent_bg_color;
+}
+
 .supermgr-notice {
     padding: 12px 16px;
     border-radius: 11px;

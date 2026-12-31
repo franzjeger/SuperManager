@@ -67,10 +67,10 @@ pub fn build_ssh_dashboard(
     // Header: title + filter tabs + search + refresh.
     let header_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Horizontal)
-        .spacing(8)
-        .margin_start(16)
-        .margin_end(16)
-        .margin_top(8)
+        .spacing(12)
+        .margin_start(20)
+        .margin_end(20)
+        .margin_top(20)
         .build();
 
     // "Fleet" rather than "Dashboard": the sidebar calls it that, per the
@@ -78,7 +78,7 @@ pub fn build_ssh_dashboard(
     // to get here reads as a different screen.
     let title_lbl = gtk4::Label::builder()
         .label("Fleet")
-        .css_classes(["title-2"])
+        .css_classes(["supermgr-page-title"])
         .halign(gtk4::Align::Start)
         .valign(gtk4::Align::Center)
         .build();
@@ -137,8 +137,9 @@ pub fn build_ssh_dashboard(
         .label("")
         .css_classes(["caption", "dim-label"])
         .halign(gtk4::Align::Start)
-        .margin_start(16)
+        .margin_start(20)
         .margin_top(4)
+        .margin_bottom(6)
         .build();
     summary_lbl.set_widget_name("dashboard-summary");
 
@@ -943,6 +944,7 @@ fn make_progress_row(label_text: &str, bar_name: &str, pct_name: &str) -> gtk4::
     let bar = gtk4::ProgressBar::builder()
         .hexpand(true)
         .valign(gtk4::Align::Center)
+        .css_classes(["supermgr-metric-bar"])
         .build();
     bar.set_widget_name(bar_name);
     bar.set_fraction(0.0);
@@ -963,7 +965,7 @@ fn build_device_card(host: &HostSummary, app_state: &Arc<Mutex<AppState>>) -> gt
     let card = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .spacing(6)
-        .css_classes(["card"])
+        .css_classes(["card", "supermgr-device-card"])
         .margin_top(4)
         .margin_bottom(4)
         .margin_start(4)
@@ -1542,7 +1544,7 @@ fn build_cloud_card(id: &str, label: &str, hostname: &str, site: &str) -> gtk4::
     let card = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .spacing(6)
-        .css_classes(["card"])
+        .css_classes(["card", "supermgr-device-card"])
         .margin_top(4)
         .margin_bottom(4)
         .margin_start(4)

@@ -222,6 +222,57 @@ pub fn show_settings_dialog(
         });
     }
 
+    let prune_secrets_row = adw::ActionRow::builder()
+        .title("Clean Up Orphaned Credentials")
+        .subtitle("Remove stored credentials left behind by deleted profiles, keys, or hosts")
+        .build();
+    let prune_secrets_btn = gtk4::Button::builder()
+        .label("Clean Up")
+        .valign(gtk4::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    prune_secrets_row.add_suffix(&prune_secrets_btn);
+    prune_secrets_row.set_activatable_widget(Some(&prune_secrets_btn));
+    security_group.add(&prune_secrets_row);
+    {
+        let rt = rt.clone();
+        let tx = tx.clone();
+        prune_secrets_btn.connect_clicked(move |button| {
+            button.set_sensitive(false);
+            let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+            rt.spawn(async move {
+                let res = crate::dbus_client::dbus_prune_orphaned_secrets().await;
+                let _ = done_tx.send(res);
+            });
+            let button = button.clone();
+            let tx = tx.clone();
+            gtk4::glib::spawn_future_local(async move {
+                if let Ok(res) = done_rx.await {
+                    match res {
+                        Ok(json) => {
+                            let pruned = serde_json::from_str::<serde_json::Value>(&json)
+                                .ok()
+                                .and_then(|v| v.get("pruned").and_then(serde_json::Value::as_u64))
+                                .unwrap_or(0);
+                            let msg = match pruned {
+                                0 => "No orphaned credentials found".to_owned(),
+                                1 => "Removed 1 orphaned credential".to_owned(),
+                                n => format!("Removed {n} orphaned credentials"),
+                            };
+                            let _ = tx.send(AppMsg::ShowToast(msg));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(AppMsg::OperationFailed(format!(
+                                "Credential cleanup failed: {e}"
+                            )));
+                        }
+                    }
+                }
+                button.set_sensitive(true);
+            });
+        });
+    }
+
     // --- Notifications group (webhook) ---
     let notify_group = adw::PreferencesGroup::builder()
         .title("Notifications")

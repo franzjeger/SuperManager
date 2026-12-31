@@ -1,7 +1,9 @@
 //! Webhook URL validation and atomic `0600` persistence for `supermgrd`.
 
+use std::time::Duration;
+
 use anyhow::Context as _;
-use tracing::error;
+use tracing::{error, warn};
 
 /// Persisted webhook notification configuration (`<base_dir>/webhook.json`, `0600`, `P2-38`).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -113,4 +115,51 @@ pub(crate) fn save_persisted_webhook(
     let json = serde_json::to_vec_pretty(cfg).context("serialise webhook configuration")?;
     crate::secure_file::write_private_atomic(path, &json)
         .with_context(|| format!("write webhook configuration {}", path.display()))
+}
+
+/// Validate `url` and deliver a JSON webhook POST with a 10 s timeout (`P2-38`).
+pub(crate) async fn post_webhook(url: &str, message: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err("no webhook URL configured".to_owned());
+    }
+    validate_webhook_url(trimmed)?;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| format!("failed to construct HTTP client: {e}"))?;
+
+    let body = serde_json::json!({
+        "text": message,
+        "content": message,
+    });
+    let resp = client.post(trimmed).json(&body).send().await.map_err(|e| {
+        if e.is_timeout() {
+            "webhook POST timed out after 10 s".to_owned()
+        } else if e.is_connect() {
+            "webhook POST failed to connect to target endpoint".to_owned()
+        } else {
+            "webhook POST request failed".to_owned()
+        }
+    })?;
+
+    if !resp.status().is_success() {
+        return Err(format!("webhook endpoint returned HTTP {}", resp.status()));
+    }
+    Ok(())
+}
+
+/// Fire-and-forget POST to a webhook URL.
+///
+/// The payload includes both `text` (Slack/Teams) and `content` (Discord) keys
+/// so it works with all three platforms out of the box.
+pub(crate) async fn send_webhook(url: &str, message: &str) {
+    if url.trim().is_empty() {
+        return;
+    }
+    if let Err(e) = post_webhook(url, message).await {
+        warn!("{e}");
+    }
 }

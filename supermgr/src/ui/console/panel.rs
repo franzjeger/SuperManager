@@ -196,7 +196,10 @@ pub fn build_console_page(
         ("Security findings", "List the saved findings scopes, then summarize open high and critical findings. Do not run scans or make changes."),
         ("Compliance coverage", "Which compliance checks are available, and what do they actually cover?"),
     ] {
-        let button = gtk4::Button::with_label(label);
+        let button = gtk4::Button::builder()
+            .label(label)
+            .css_classes(["supermgr-prompt-chip"])
+            .build();
         let input = input_view.clone();
         button.connect_clicked(move |_| { input.buffer().set_text(prompt); input.grab_focus(); });
         suggestions.append(&button);

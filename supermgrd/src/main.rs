@@ -37,6 +37,7 @@ mod backup_retention;
 mod daemon;
 mod docs;
 mod kill_switch;
+mod monitors;
 mod opnsense;
 mod polkit;
 mod recon;

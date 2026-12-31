@@ -1014,6 +1014,19 @@ pub async fn dbus_import_all(data: String) -> anyhow::Result<String> {
     proxy.import_all(&data).await.context("ImportAll")
 }
 
+/// Call `PruneOrphanedSecrets` on the daemon. Returns a JSON summary such as
+/// `{"pruned": 1}`.
+pub async fn dbus_prune_orphaned_secrets() -> anyhow::Result<String> {
+    let conn = zbus::Connection::system()
+        .await
+        .context("D-Bus system connection")?;
+    let proxy = DaemonProxy::new(&conn).await.context("proxy")?;
+    proxy
+        .prune_orphaned_secrets()
+        .await
+        .context("PruneOrphanedSecrets")
+}
+
 // ---------------------------------------------------------------------------
 // SSH D-Bus wrappers
 // ---------------------------------------------------------------------------
