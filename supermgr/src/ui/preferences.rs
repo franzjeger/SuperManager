@@ -145,17 +145,17 @@ pub fn show_settings_dialog(
         });
     }
 
-    // --- Security group (master password / auto-lock) ---
+    // --- Security group (GUI session lock / auto-lock) ---
     let security_group = adw::PreferencesGroup::builder()
         .title("Security")
-        .description("Master password and session lock")
+        .description("Locks the SuperManager window on startup and inactivity. Stored credentials are encrypted separately by the daemon.")
         .build();
 
     let has_pw = crate::master_password::is_set();
 
     let pw_status_row = adw::ActionRow::builder()
-        .title("Master Password")
-        .subtitle(if has_pw { "Set" } else { "Not set" })
+        .title("Session Lock Password")
+        .subtitle(if has_pw { "Enabled" } else { "Not set" })
         .build();
 
     let change_pw_btn = gtk4::Button::builder()
@@ -469,12 +469,12 @@ pub fn show_settings_dialog(
     // --- Backup & Restore group ---
     let backup_group = adw::PreferencesGroup::builder()
         .title("Backup & Restore")
-        .description("Portable backups for Linux and Mac. Contains passwords and private keys; keep on encrypted storage.")
+        .description("Encrypted portable backups (Argon2id + AES-256-GCM) for Linux and Mac. Legacy unencrypted backups remain importable.")
         .build();
 
     let export_row = adw::ActionRow::builder()
-        .title("Export Config")
-        .subtitle("Save all profiles, SSH keys, and hosts to a JSON file")
+        .title("Export Encrypted Backup")
+        .subtitle("Save all profiles, SSH keys, hosts, secrets and settings with a passphrase")
         .build();
     let export_btn = gtk4::Button::builder()
         .label("Export")
@@ -485,8 +485,8 @@ pub fn show_settings_dialog(
     backup_group.add(&export_row);
 
     let import_row = adw::ActionRow::builder()
-        .title("Import Config")
-        .subtitle("Restore configuration from a backup file")
+        .title("Import Backup")
+        .subtitle("Restore configuration from an encrypted or legacy backup file")
         .build();
     let import_btn = gtk4::Button::builder()
         .label("Import")
@@ -505,6 +505,110 @@ pub fn show_settings_dialog(
     verify_row.add_suffix(&verify_btn);
     verify_row.set_activatable_widget(Some(&verify_btn));
     backup_group.add(&verify_row);
+
+    // Helper: prompt for a passphrase (optionally with confirmation for export).
+    fn prompt_backup_passphrase(
+        window: &adw::ApplicationWindow,
+        title: &str,
+        action_label: &str,
+        confirm_field: bool,
+        on_submit: impl Fn(String) + 'static,
+    ) {
+        let dialog = adw::Dialog::builder()
+            .title(title)
+            .content_width(360)
+            .build();
+        let group = adw::PreferencesGroup::new();
+        let pass_row = adw::PasswordEntryRow::builder()
+            .title("Passphrase")
+            .build();
+        group.add(&pass_row);
+        let confirm_row = adw::PasswordEntryRow::builder()
+            .title("Confirm passphrase")
+            .visible(confirm_field)
+            .build();
+        group.add(&confirm_row);
+
+        let hint = gtk4::Label::builder()
+            .label(if confirm_field {
+                "At least 8 characters. Keep this passphrase safe — it cannot be recovered."
+            } else {
+                "Enter the passphrase used to encrypt this backup."
+            })
+            .wrap(true)
+            .xalign(0.0)
+            .css_classes(["dim-label", "caption"])
+            .build();
+
+        let cancel_btn = gtk4::Button::builder().label("Cancel").build();
+        let ok_btn = gtk4::Button::builder()
+            .label(action_label)
+            .css_classes(["suggested-action"])
+            .sensitive(false)
+            .build();
+
+        let header = adw::HeaderBar::new();
+        header.pack_start(&cancel_btn);
+        header.pack_end(&ok_btn);
+        header.set_show_start_title_buttons(false);
+        header.set_show_end_title_buttons(false);
+
+        let body = gtk4::Box::builder()
+            .orientation(gtk4::Orientation::Vertical)
+            .spacing(10)
+            .margin_top(12)
+            .margin_bottom(16)
+            .margin_start(16)
+            .margin_end(16)
+            .build();
+        body.append(&group);
+        body.append(&hint);
+
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&header);
+        toolbar.set_content(Some(&body));
+        dialog.set_child(Some(&toolbar));
+
+        let validate = {
+            let pass_row = pass_row.clone();
+            let confirm_row = confirm_row.clone();
+            let ok_btn = ok_btn.clone();
+            move || {
+                let p = pass_row.text();
+                let valid = if confirm_field {
+                    p.len() >= 8 && p == confirm_row.text()
+                } else {
+                    !p.is_empty()
+                };
+                ok_btn.set_sensitive(valid);
+            }
+        };
+        {
+            let v = validate.clone();
+            pass_row.connect_changed(move |_| v());
+        }
+        {
+            let v = validate;
+            confirm_row.connect_changed(move |_| v());
+        }
+        {
+            let dialog = dialog.clone();
+            cancel_btn.connect_clicked(move |_| {
+                dialog.close();
+            });
+        }
+        {
+            let dialog = dialog.clone();
+            let pass_row = pass_row.clone();
+            ok_btn.connect_clicked(move |_| {
+                let pass = pass_row.text().to_string();
+                dialog.close();
+                on_submit(pass);
+            });
+        }
+        dialog.present(Some(window));
+    }
+
     {
         let window = window.clone();
         verify_btn.connect_clicked(move |_| {
@@ -519,11 +623,55 @@ pub fn show_settings_dialog(
                 let Some(path) = file.path() else { return };
                 let window = window.clone();
                 gtk4::glib::spawn_future_local(async move {
-                    let result = gio::spawn_blocking(move || {
-                        let bytes = std::fs::read(path)?;
-                        crate::backup::verify(&bytes)
-                    })
-                    .await;
+                    let bytes = match gio::spawn_blocking(move || std::fs::read(path)).await {
+                        Ok(Ok(b)) => b,
+                        _ => {
+                            let alert = adw::AlertDialog::builder()
+                                .heading("Backup check failed")
+                                .body("Could not read the selected file.")
+                                .build();
+                            alert.add_response("close", "Close");
+                            alert.present(Some(&window));
+                            return;
+                        }
+                    };
+                    if std::str::from_utf8(&bytes)
+                        .is_ok_and(supermgr_core::backup::is_encrypted_backup)
+                    {
+                        let win_after = window.clone();
+                        prompt_backup_passphrase(
+                            &window,
+                            "Verify Encrypted Backup",
+                            "Verify",
+                            false,
+                            move |passphrase| {
+                                let bytes = bytes.clone();
+                                let win = win_after.clone();
+                                gtk4::glib::spawn_future_local(async move {
+                                    let result = gio::spawn_blocking(move || {
+                                        crate::backup::verify_with_passphrase(&bytes, &passphrase)
+                                    })
+                                    .await;
+                                    let (heading, body) = match result {
+                                        Ok(Ok(summary)) => ("Backup checked", summary),
+                                        Ok(Err(e)) => ("Backup check failed", e.to_string()),
+                                        Err(_) => (
+                                            "Backup check failed",
+                                            "The file could not be checked.".into(),
+                                        ),
+                                    };
+                                    let alert = adw::AlertDialog::builder()
+                                        .heading(heading)
+                                        .body(&body)
+                                        .build();
+                                    alert.add_response("close", "Close");
+                                    alert.present(Some(&win));
+                                });
+                            },
+                        );
+                        return;
+                    }
+                    let result = gio::spawn_blocking(move || crate::backup::verify(&bytes)).await;
                     let (heading, body) = match result {
                         Ok(Ok(summary)) => ("Backup checked", summary),
                         Ok(Err(e)) => ("Backup check failed", e.to_string()),
@@ -543,71 +691,105 @@ pub fn show_settings_dialog(
         });
     }
 
-    // Export button: show file save dialog first, then fetch config and write.
+    // Export button: ask for passphrase, choose file, fetch config, attach GUI
+    // settings, encrypt with Argon2id + AES-256-GCM, and write atomically 0600.
     {
         let window = window.clone();
         let tx = tx.clone();
         let rt = rt.clone();
         export_btn.connect_clicked(move |_| {
-            let filter = gtk4::FileFilter::new();
-            filter.set_name(Some("JSON backup (*.json)"));
-            filter.add_pattern("*.json");
-
-            let dialog = gtk4::FileDialog::builder()
-                .title("Export SuperManager Config")
-                .initial_name("supermanager-backup.json")
-                .default_filter(&filter)
-                .modal(true)
-                .build();
-
+            let window_p = window.clone();
             let tx = tx.clone();
             let rt = rt.clone();
-            dialog.save(Some(&window), gio::Cancellable::NONE, move |result| {
-                let path = match result {
-                    Ok(file) => match file.path() {
-                        Some(p) => p,
-                        None => return,
-                    },
-                    Err(ref e)
-                        if e.matches(gio::IOErrorEnum::Cancelled)
-                            || e.matches(gio::IOErrorEnum::Failed) =>
-                    {
-                        return;
-                    }
-                    Err(e) => {
-                        error!("export file dialog error: {e}");
-                        let _ = tx.send(AppMsg::OperationFailed(format!("File dialog: {e}")));
-                        return;
-                    }
-                };
+            prompt_backup_passphrase(
+                &window,
+                "Encrypt Backup",
+                "Continue",
+                true,
+                move |passphrase| {
+                    let filter = gtk4::FileFilter::new();
+                    filter.set_name(Some("Encrypted SuperManager backup (*.json)"));
+                    filter.add_pattern("*.json");
 
-                let tx = tx.clone();
-                rt.spawn(async move {
-                    match crate::dbus_client::dbus_export_all().await {
-                        Ok(json) => match crate::backup::write_private(&path, json.as_bytes()) {
-                            Ok(()) => {
-                                let _ = tx.send(AppMsg::ShowToast(format!(
-                                    "Config exported to {}",
-                                    path.display()
-                                )));
+                    let dialog = gtk4::FileDialog::builder()
+                        .title("Export Encrypted SuperManager Backup")
+                        .initial_name("supermanager-backup.encrypted.json")
+                        .default_filter(&filter)
+                        .modal(true)
+                        .build();
+
+                    let tx = tx.clone();
+                    let rt = rt.clone();
+                    dialog.save(Some(&window_p), gio::Cancellable::NONE, move |result| {
+                        let path = match result {
+                            Ok(file) => match file.path() {
+                                Some(p) => p,
+                                None => return,
+                            },
+                            Err(ref e)
+                                if e.matches(gio::IOErrorEnum::Cancelled)
+                                    || e.matches(gio::IOErrorEnum::Failed) =>
+                            {
+                                return;
                             }
                             Err(e) => {
-                                let _ = tx.send(AppMsg::OperationFailed(format!(
-                                    "Failed to write file: {e}"
-                                )));
+                                error!("export file dialog error: {e}");
+                                let _ =
+                                    tx.send(AppMsg::OperationFailed(format!("File dialog: {e}")));
+                                return;
                             }
-                        },
-                        Err(e) => {
-                            error!("export_all failed: {e}");
-                            let _ = tx.send(AppMsg::OperationFailed(format!("Export failed: {e}")));
-                        }
-                    }
-                });
-            });
+                        };
+
+                        let tx = tx.clone();
+                        let passphrase = passphrase.clone();
+                        rt.spawn(async move {
+                            match crate::dbus_client::dbus_export_all().await {
+                                Ok(json) => {
+                                    let with_gui = crate::backup::attach_local_gui_settings(&json);
+                                    match supermgr_core::backup::encrypt_portable_backup(
+                                        &with_gui,
+                                        &passphrase,
+                                    ) {
+                                        Ok(sealed) => {
+                                            match crate::backup::write_private(
+                                                &path,
+                                                sealed.as_bytes(),
+                                            ) {
+                                                Ok(()) => {
+                                                    let _ = tx.send(AppMsg::ShowToast(format!(
+                                                        "Encrypted backup saved to {}",
+                                                        path.display()
+                                                    )));
+                                                }
+                                                Err(e) => {
+                                                    let _ = tx.send(AppMsg::OperationFailed(
+                                                        format!("Failed to write file: {e}"),
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                        Err(e) => {
+                                            let _ = tx.send(AppMsg::OperationFailed(format!(
+                                                "Backup encryption failed: {e}"
+                                            )));
+                                        }
+                                    }
+                                }
+                                Err(e) => {
+                                    error!("export_all failed: {e}");
+                                    let _ = tx
+                                        .send(AppMsg::OperationFailed(format!("Export failed: {e}")));
+                                }
+                            }
+                        });
+                    });
+                },
+            );
         });
     }
 
-    // Import button: open a JSON file, read it, send to daemon via ImportAll.
+    // Import button: open a backup file, decrypt if encrypted, restore local
+    // GUI settings, and import into daemon via ImportAll.
     {
         let window = window.clone();
         let tx = tx.clone();
@@ -618,11 +800,12 @@ pub fn show_settings_dialog(
             filter.add_pattern("*.json");
 
             let dialog = gtk4::FileDialog::builder()
-                .title("Import SuperManager Config")
+                .title("Import SuperManager Backup")
                 .default_filter(&filter)
                 .modal(true)
                 .build();
 
+            let window_p = window.clone();
             let tx = tx.clone();
             let rt = rt.clone();
             dialog.open(Some(&window), gio::Cancellable::NONE, move |result| {
@@ -648,25 +831,87 @@ pub fn show_settings_dialog(
                     return;
                 };
 
+                let window_p = window_p.clone();
                 let tx = tx.clone();
-                rt.spawn(async move {
-                    match tokio::fs::read_to_string(&path).await {
-                        Ok(data) => match crate::dbus_client::dbus_import_all(data).await {
-                            Ok(summary) => {
-                                let _ = tx
-                                    .send(AppMsg::ShowToast(format!("Import complete: {summary}")));
-                            }
-                            Err(e) => {
-                                error!("import_all failed: {e}");
-                                let _ =
-                                    tx.send(AppMsg::OperationFailed(format!("Import failed: {e}")));
-                            }
-                        },
-                        Err(e) => {
-                            error!("failed to read backup file: {e}");
-                            let _ = tx
-                                .send(AppMsg::OperationFailed(format!("Failed to read file: {e}")));
+                let rt = rt.clone();
+                gtk4::glib::spawn_future_local(async move {
+                    let data = match gio::spawn_blocking(move || std::fs::read_to_string(&path))
+                        .await
+                    {
+                        Ok(Ok(d)) => d,
+                        Ok(Err(e)) => {
+                            let _ = tx.send(AppMsg::OperationFailed(format!(
+                                "Failed to read file: {e}"
+                            )));
+                            return;
                         }
+                        Err(_) => {
+                            let _ = tx.send(AppMsg::OperationFailed(
+                                "Failed to read backup file".into(),
+                            ));
+                            return;
+                        }
+                    };
+
+                    if supermgr_core::backup::is_encrypted_backup(&data) {
+                        let tx_d = tx.clone();
+                        let rt_d = rt.clone();
+                        prompt_backup_passphrase(
+                            &window_p,
+                            "Unlock Encrypted Backup",
+                            "Import",
+                            false,
+                            move |passphrase| {
+                                let data = data.clone();
+                                let tx = tx_d.clone();
+                                rt_d.spawn(async move {
+                                    match supermgr_core::backup::decrypt_portable_backup(
+                                        &data,
+                                        &passphrase,
+                                    ) {
+                                        Ok(plain) => {
+                                            let _ =
+                                                crate::backup::restore_local_gui_settings(&plain);
+                                            match crate::dbus_client::dbus_import_all(plain).await {
+                                                Ok(summary) => {
+                                                    let _ = tx.send(AppMsg::ShowToast(format!(
+                                                        "Import complete: {summary}"
+                                                    )));
+                                                }
+                                                Err(e) => {
+                                                    error!("import_all failed: {e}");
+                                                    let _ = tx.send(AppMsg::OperationFailed(
+                                                        format!("Import failed: {e}"),
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                        Err(e) => {
+                                            let _ = tx.send(AppMsg::OperationFailed(format!(
+                                                "Decrypt failed: {e}"
+                                            )));
+                                        }
+                                    }
+                                });
+                            },
+                        );
+                    } else {
+                        let tx = tx.clone();
+                        rt.spawn(async move {
+                            let _ = crate::backup::restore_local_gui_settings(&data);
+                            match crate::dbus_client::dbus_import_all(data).await {
+                                Ok(summary) => {
+                                    let _ = tx.send(AppMsg::ShowToast(format!(
+                                        "Legacy unencrypted backup imported: {summary}"
+                                    )));
+                                }
+                                Err(e) => {
+                                    error!("import_all failed: {e}");
+                                    let _ = tx
+                                        .send(AppMsg::OperationFailed(format!("Import failed: {e}")));
+                                }
+                            }
+                        });
                     }
                 });
             });

@@ -7676,7 +7676,9 @@ dependencies = [
 name = "supermgr-core"
 version = "1.0.0"
 dependencies = [
+ "aes-gcm",
  "anyhow",
+ "argon2 0.5.3",
  "async-trait",
  "base64 0.22.1",
  "chrono",
@@ -7684,6 +7686,7 @@ dependencies = [
  "keyring",
  "nix 0.31.3",
  "proptest",
+ "rand 0.10.3",
  "secret-service",
  "security-framework",
  "serde",
@@ -7787,6 +7790,7 @@ dependencies = [
 name = "supermgrd"
 version = "1.0.0"
 dependencies = [
+ "aes-gcm",
  "anyhow",
  "async-trait",
  "base64 0.22.1",
@@ -7794,6 +7798,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "ipnet",
+ "native-tls",
  "netlink-packet-route 0.33.0",
  "nix 0.31.3",
  "rand 0.10.3",
@@ -7809,9 +7814,11 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-native-tls",
  "toml 0.8.2",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
  "wireguard-control",
  "zbus",

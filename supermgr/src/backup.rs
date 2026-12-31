@@ -6,7 +6,9 @@ use std::path::Path;
 
 use anyhow::{bail, Context as _};
 use base64::Engine as _;
-use supermgr_core::backup::{PortableBackup, BACKUP_VERSION};
+use supermgr_core::backup::{
+    decrypt_portable_backup, is_encrypted_backup, PortableBackup, BACKUP_VERSION,
+};
 
 /// Replace an export atomically with a file created owner-only from the start.
 /// The previous file survives a failed write. Symlinks and hard links at the
@@ -25,10 +27,73 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Resolve the user's GUI settings file path (`~/.config/supermgr/settings.json`).
+fn user_settings_path() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    base.join("supermgr").join("settings.json")
+}
+
+/// Attach the current user's `~/.config/supermgr/settings.json` into the
+/// exported `PortableBackup` JSON because `supermgrd` runs as root and cannot
+/// see the caller's per-user XDG config directory.
+#[must_use]
+pub fn attach_local_gui_settings(backup_json: &str) -> String {
+    let Ok(mut backup) = serde_json::from_str::<PortableBackup>(backup_json) else {
+        return backup_json.to_owned();
+    };
+    if backup.gui_settings.is_null() {
+        if let Ok(text) = std::fs::read_to_string(user_settings_path()) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
+                backup.gui_settings = val;
+            }
+        }
+    }
+    serde_json::to_string_pretty(&backup).unwrap_or_else(|_| backup_json.to_owned())
+}
+
+/// Restore `gui_settings` from a decrypted `PortableBackup` into the current
+/// user's `~/.config/supermgr/settings.json` (`0600`, atomic).
+pub fn restore_local_gui_settings(backup_json: &str) -> bool {
+    let Ok(backup) = serde_json::from_str::<PortableBackup>(backup_json) else {
+        return false;
+    };
+    if backup.gui_settings.is_null() {
+        return false;
+    }
+    let path = user_settings_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(bytes) = serde_json::to_vec_pretty(&backup.gui_settings) else {
+        return false;
+    };
+    write_private(&path, &bytes).is_ok()
+}
+
+/// Verify an encrypted portable backup using `passphrase` without importing it.
+pub fn verify_with_passphrase(bytes: &[u8], passphrase: &str) -> anyhow::Result<String> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| anyhow::anyhow!("The file is not valid UTF-8."))?;
+    let decrypted = decrypt_portable_backup(text, passphrase).map_err(|e| anyhow::anyhow!(e))?;
+    let mut summary = verify(decrypted.as_bytes())?;
+    summary.push_str("\n\nEncryption: Argon2id + AES-256-GCM verified.");
+    Ok(summary)
+}
+
 /// Check the file format and encoded contents without importing any records.
 /// This is an integrity check, not a promise that remote services or external
 /// OpenVPN files will be available when the backup is restored.
 pub fn verify(bytes: &[u8]) -> anyhow::Result<String> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        if is_encrypted_backup(text) {
+            bail!("This backup is encrypted — enter its passphrase to verify its contents.");
+        }
+    }
     // Don't include serde's source snippet: malformed fields can be secrets.
     let backup: PortableBackup = serde_json::from_slice(bytes)
         .map_err(|_| anyhow::anyhow!("The file is not a readable SuperManager portable backup."))?;

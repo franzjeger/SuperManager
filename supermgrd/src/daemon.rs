@@ -1742,6 +1742,35 @@ impl DaemonService {
         Ok(())
     }
 
+    /// Enforce TOFU SHA-256 certificate pinning whenever strict CA validation is
+    /// disabled (`verify_tls == false`) before transmitting credentials.
+    async fn enforce_tls_pin_url(&self, verify_tls: bool, raw_url: &str) -> fdo::Result<()> {
+        if verify_tls {
+            return Ok(());
+        }
+        let known_hosts = Arc::clone(&self.state.lock().await.known_hosts);
+        crate::tls_pin::verify_or_enroll_url(&known_hosts, raw_url)
+            .await
+            .map_err(|e| fdo::Error::Failed(format!("TLS certificate pin check failed: {e}")))
+    }
+
+    /// Enforce TOFU SHA-256 certificate pinning for a `hostname:port` HTTPS endpoint.
+    async fn enforce_tls_pin_endpoint(
+        &self,
+        verify_tls: bool,
+        hostname: &str,
+        port: u16,
+    ) -> fdo::Result<()> {
+        if verify_tls {
+            return Ok(());
+        }
+        let known_hosts = Arc::clone(&self.state.lock().await.known_hosts);
+        crate::tls_pin::verify_or_enroll_endpoint(&known_hosts, hostname, port)
+            .await
+            .map(|_| ())
+            .map_err(|e| fdo::Error::Failed(format!("TLS certificate pin check failed: {e}")))
+    }
+
     /// Validated, fail-loud backup export helper (`P2-37`).
     async fn export_all_inner(&self) -> fdo::Result<String> {
         use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -5293,6 +5322,8 @@ impl DaemonService {
         info!("fortigate_api: {method} {url}");
         audit_dbus(conn, &hdr, "FG_API", &format!("{method} {url}"), "ok").await;
 
+        self.enforce_tls_pin_url(api_verify_tls, &url).await?;
+
         let client = match reqwest::Client::builder()
             .danger_accept_invalid_certs(!api_verify_tls)
             .timeout(std::time::Duration::from_secs(30))
@@ -5982,6 +6013,9 @@ impl DaemonService {
         )
         .await;
 
+        self.enforce_tls_pin_url(api_verify_tls, &controller_url)
+            .await?;
+
         let client = reqwest::Client::builder()
             .danger_accept_invalid_certs(!api_verify_tls)
             .cookie_store(true)
@@ -6072,7 +6106,8 @@ impl DaemonService {
                 .api_verify_tls
         };
 
-        // Validate the URL by attempting login.
+        // Validate the URL by attempting login (pin self-signed certs first).
+        self.enforce_tls_pin_url(api_verify_tls, &url).await?;
         let client = reqwest::Client::builder()
             .danger_accept_invalid_certs(!api_verify_tls)
             .timeout(std::time::Duration::from_secs(15))
@@ -6164,6 +6199,8 @@ impl DaemonService {
         };
 
         // Validate by hitting an inexpensive authenticated endpoint.
+        self.enforce_tls_pin_endpoint(api_verify_tls, &hostname, port)
+            .await?;
         let creds = crate::opnsense::Credentials {
             key: api_key.trim().to_owned(),
             secret: api_secret.to_owned(),
@@ -6244,6 +6281,8 @@ impl DaemonService {
             "ok",
         )
         .await;
+        self.enforce_tls_pin_endpoint(api_verify_tls, &hostname, port)
+            .await?;
         let resp =
             crate::opnsense::request(&hostname, port, api_verify_tls, &creds, method, path, body)
                 .await
@@ -6273,6 +6312,8 @@ impl DaemonService {
         let id =
             Uuid::parse_str(host_id).map_err(|_| fdo::Error::InvalidArgs("invalid UUID".into()))?;
         let (hostname, port, api_verify_tls, creds) = self.load_opnsense_creds(&id).await?;
+        self.enforce_tls_pin_endpoint(api_verify_tls, &hostname, port)
+            .await?;
         let status = crate::opnsense::get_status(&hostname, port, api_verify_tls, &creds).await;
         serde_json::to_string(&status)
             .map_err(|e| fdo::Error::Failed(format!("serialise status: {e}")))
@@ -6303,6 +6344,8 @@ impl DaemonService {
             "ok",
         )
         .await;
+        self.enforce_tls_pin_endpoint(api_verify_tls, &hostname, port)
+            .await?;
         let resp = crate::opnsense::request(
             &hostname,
             port,
@@ -6403,6 +6446,8 @@ impl DaemonService {
         // no-op `<Get><Login/></Get>` would be ideal, but Sophos returns a
         // login error if the inner block is empty. Query the firewall-rule
         // count which exists on every appliance.
+        self.enforce_tls_pin_endpoint(api_verify_tls, &hostname, port)
+            .await?;
         let probe = "<Get><FirewallRule></FirewallRule></Get>";
         let resp = crate::sophos::xml_request(&hostname, port, api_verify_tls, &creds, probe)
             .await
@@ -6465,6 +6510,8 @@ impl DaemonService {
         let (hostname, port, api_verify_tls, creds) = self.load_sophos_creds(&id).await?;
 
         audit_dbus(conn, &hdr, "SOPHOS_API", &format!("op on {host_id}"), "ok").await;
+        self.enforce_tls_pin_endpoint(api_verify_tls, &hostname, port)
+            .await?;
         let resp = crate::sophos::xml_request(&hostname, port, api_verify_tls, &creds, inner_xml)
             .await
             .map_err(fdo::Error::Failed)?;
@@ -6546,6 +6593,7 @@ impl DaemonService {
                             "https://{}:{}/api/v2/monitor/system/status",
                             host.hostname, api_port,
                         );
+                        self.enforce_tls_pin_url(host.api_verify_tls, &url).await?;
                         let client = reqwest::Client::builder()
                             .danger_accept_invalid_certs(!host.api_verify_tls)
                             .timeout(Duration::from_secs(10))
@@ -6823,6 +6871,8 @@ impl DaemonService {
         );
         info!("fortigate_backup_config: POST {url}");
         audit_dbus(conn, &hdr, "FG_BACKUP", &format!("POST {url}"), "ok").await;
+
+        self.enforce_tls_pin_url(api_verify_tls, &url).await?;
 
         let client = reqwest::Client::builder()
             .danger_accept_invalid_certs(!api_verify_tls)

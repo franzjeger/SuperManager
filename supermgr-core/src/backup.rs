@@ -35,12 +35,153 @@
 
 use std::collections::HashMap;
 
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce};
+use argon2::Argon2;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use rand::RngExt as _;
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::customer::Customer;
 use crate::host::Host;
 use crate::ssh::key::SshKey;
 use crate::vpn::profile::Profile;
+
+/// Format tag for password-encrypted portable backup envelopes.
+pub const ENCRYPTED_BACKUP_FORMAT: &str = "supermanager-encrypted-backup";
+/// Current version of [`EncryptedBackupEnvelope`].
+pub const ENCRYPTED_BACKUP_VERSION: u32 = 1;
+const ENCRYPTED_BACKUP_KDF: &str = "argon2id";
+const ENCRYPTED_BACKUP_CIPHER: &str = "aes-256-gcm";
+const ENCRYPTED_BACKUP_AAD: &[u8] = b"supermanager-portable-backup-v1";
+
+/// Password-protected wrapper around a serialised [`PortableBackup`].
+///
+/// Key derivation uses OWASP-default Argon2id (`Argon2::default()`) with a
+/// fresh 128-bit salt; payload encryption uses `AES-256-GCM` with a fresh
+/// 96-bit nonce and domain-separated AAD.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EncryptedBackupEnvelope {
+    /// Format identifier ([`ENCRYPTED_BACKUP_FORMAT`]).
+    pub format: String,
+    /// Envelope schema version ([`ENCRYPTED_BACKUP_VERSION`]).
+    pub version: u32,
+    /// Key derivation function name (`"argon2id"`).
+    pub kdf: String,
+    /// Authenticated encryption algorithm (`"aes-256-gcm"`).
+    pub cipher: String,
+    /// Base64-encoded random 128-bit Argon2id salt.
+    pub salt: String,
+    /// Base64-encoded random 96-bit AES-GCM nonce.
+    pub nonce: String,
+    /// Base64-encoded AES-256-GCM ciphertext and authentication tag.
+    pub ciphertext: String,
+}
+
+/// Returns `true` when `json` is an [`EncryptedBackupEnvelope`].
+#[must_use]
+pub fn is_encrypted_backup(json: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(json) else {
+        return false;
+    };
+    val.get("format").and_then(serde_json::Value::as_str) == Some(ENCRYPTED_BACKUP_FORMAT)
+}
+
+/// Seal a serialised [`PortableBackup`] JSON string under `passphrase` using
+/// Argon2id + `AES-256-GCM`.
+pub fn encrypt_portable_backup(plaintext_json: &str, passphrase: &str) -> Result<String, String> {
+    if passphrase.len() < 8 {
+        return Err("backup passphrase must be at least 8 characters".to_owned());
+    }
+    let mut salt = [0u8; 16];
+    let mut nonce_bytes = [0u8; 12];
+    let mut rng = rand::rng();
+    rng.fill(&mut salt);
+    rng.fill(&mut nonce_bytes);
+
+    let mut key = Zeroizing::new([0u8; 32]);
+    Argon2::default()
+        .hash_password_into(passphrase.as_bytes(), &salt, &mut *key)
+        .map_err(|e| format!("key derivation failed: {e}"))?;
+
+    let cipher = Aes256Gcm::new((&*key).into());
+    let ciphertext = cipher
+        .encrypt(
+            &Nonce::from(nonce_bytes),
+            Payload {
+                msg: plaintext_json.as_bytes(),
+                aad: ENCRYPTED_BACKUP_AAD,
+            },
+        )
+        .map_err(|_| "backup encryption failed".to_owned())?;
+
+    let env = EncryptedBackupEnvelope {
+        format: ENCRYPTED_BACKUP_FORMAT.to_owned(),
+        version: ENCRYPTED_BACKUP_VERSION,
+        kdf: ENCRYPTED_BACKUP_KDF.to_owned(),
+        cipher: ENCRYPTED_BACKUP_CIPHER.to_owned(),
+        salt: STANDARD.encode(salt),
+        nonce: STANDARD.encode(nonce_bytes),
+        ciphertext: STANDARD.encode(ciphertext),
+    };
+    serde_json::to_string_pretty(&env).map_err(|e| format!("serialise encrypted backup: {e}"))
+}
+
+/// Decrypt an [`EncryptedBackupEnvelope`] back into the plaintext
+/// [`PortableBackup`] JSON string.
+pub fn decrypt_portable_backup(envelope_json: &str, passphrase: &str) -> Result<String, String> {
+    let env: EncryptedBackupEnvelope = serde_json::from_str(envelope_json)
+        .map_err(|_| "not a valid encrypted SuperManager backup".to_owned())?;
+    if env.format != ENCRYPTED_BACKUP_FORMAT {
+        return Err("unsupported encrypted backup format".to_owned());
+    }
+    if env.version != ENCRYPTED_BACKUP_VERSION {
+        return Err(format!(
+            "unsupported encrypted backup version {}",
+            env.version
+        ));
+    }
+    if env.kdf != ENCRYPTED_BACKUP_KDF || env.cipher != ENCRYPTED_BACKUP_CIPHER {
+        return Err("unsupported encrypted backup cipher or KDF".to_owned());
+    }
+
+    let salt = STANDARD
+        .decode(&env.salt)
+        .map_err(|_| "corrupt backup salt".to_owned())?;
+    if salt.len() < 8 {
+        return Err("corrupt backup salt length".to_owned());
+    }
+    let nonce_raw = STANDARD
+        .decode(&env.nonce)
+        .map_err(|_| "corrupt backup nonce".to_owned())?;
+    let nonce_bytes: [u8; 12] = nonce_raw
+        .try_into()
+        .map_err(|_| "corrupt backup nonce length".to_owned())?;
+    let ciphertext = STANDARD
+        .decode(&env.ciphertext)
+        .map_err(|_| "corrupt backup ciphertext".to_owned())?;
+
+    let mut key = Zeroizing::new([0u8; 32]);
+    Argon2::default()
+        .hash_password_into(passphrase.as_bytes(), &salt, &mut *key)
+        .map_err(|e| format!("key derivation failed: {e}"))?;
+
+    let cipher = Aes256Gcm::new((&*key).into());
+    let plaintext = Zeroizing::new(
+        cipher
+            .decrypt(
+                &Nonce::from(nonce_bytes),
+                Payload {
+                    msg: &ciphertext,
+                    aad: ENCRYPTED_BACKUP_AAD,
+                },
+            )
+            .map_err(|_| "incorrect passphrase or corrupted backup file".to_owned())?,
+    );
+    String::from_utf8(plaintext.to_vec())
+        .map_err(|_| "decrypted backup is not valid UTF-8".to_owned())
+}
 
 /// The current backup format version. Bump only on a breaking change to
 /// the field shape; `#[serde(default)]` on every collection keeps older
@@ -227,5 +368,32 @@ mod tests {
         let b: PortableBackup = serde_json::from_str(json).unwrap();
         assert_eq!(b.version, 4);
         assert_eq!(b.secrets.get("k").map(String::as_str), Some("dg=="));
+    }
+
+    #[test]
+    fn encrypted_backup_round_trips_and_rejects_wrong_passphrase_or_tampering() {
+        let mut b = PortableBackup::new();
+        b.secrets
+            .insert("vpn/demo/key".into(), STANDARD.encode(b"TOP-SECRET-KEY"));
+        let plain = serde_json::to_string(&b).unwrap();
+
+        assert!(!is_encrypted_backup(&plain));
+        assert!(encrypt_portable_backup(&plain, "short").is_err());
+
+        let sealed = encrypt_portable_backup(&plain, "correct horse battery staple").unwrap();
+        assert!(is_encrypted_backup(&sealed));
+        assert!(!sealed.contains("TOP-SECRET-KEY"));
+        assert!(!sealed.contains(&STANDARD.encode(b"TOP-SECRET-KEY")));
+
+        let opened = decrypt_portable_backup(&sealed, "correct horse battery staple").unwrap();
+        assert_eq!(opened, plain);
+
+        assert!(decrypt_portable_backup(&sealed, "wrong passphrase").is_err());
+
+        let mut env: serde_json::Value = serde_json::from_str(&sealed).unwrap();
+        env["ciphertext"] = serde_json::Value::String(STANDARD.encode(b"tampered-ciphertext"));
+        assert!(
+            decrypt_portable_backup(&env.to_string(), "correct horse battery staple").is_err()
+        );
     }
 }

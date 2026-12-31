@@ -43,6 +43,7 @@ mod secure_file;
 mod sophos;
 mod ssh;
 mod subprocess;
+mod tls_pin;
 mod tailscale;
 mod tailscale_accounts;
 mod tailscale_diagnostics;
@@ -186,6 +187,12 @@ async fn main() -> anyhow::Result<()> {
         "loaded {} SSH key(s), {} SSH host(s)",
         ssh_key_count, ssh_host_count
     );
+
+    // Upgrade legacy plaintext secrets.json to AES-256-GCM v2 on startup and
+    // verify the vault key can decrypt an existing encrypted store.
+    secrets::migrate_to_encrypted_if_needed()
+        .await
+        .context("failed to initialise or migrate encrypted secret store")?;
 
     // Report credentials whose owning profile/host/key is gone. Deletes
     // before this release removed the record only, so an install of any age

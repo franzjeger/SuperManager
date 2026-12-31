@@ -12,11 +12,13 @@ path = "src/main.rs"
 [dependencies]
 supermgr-core   = { path = "../supermgr-core" }
 
+aes-gcm         = { version = "0.11", default-features = false, features = ["aes", "alloc", "zeroize"] }
 anyhow          = { workspace = true }
 async-trait     = { workspace = true }
 base64          = { workspace = true }
 chrono          = { workspace = true }
 ipnet           = { workspace = true }
+native-tls      = "0.2"
 rand            = { workspace = true }
 reqwest         = { workspace = true }
 rsa             = { workspace = true }
@@ -27,9 +29,11 @@ serde_json      = { workspace = true }
 sha2            = { workspace = true }
 thiserror       = { workspace = true }
 tokio           = { workspace = true }
+tokio-native-tls = "0.3"
 toml            = { workspace = true }
 tracing         = { workspace = true }
 tracing-subscriber = { workspace = true }
+url             = { workspace = true }
 uuid            = { workspace = true }
 zbus            = { workspace = true }
 zeroize         = { workspace = true }

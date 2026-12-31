@@ -107,7 +107,11 @@ fn host_menu_items(host: &HostSummary) -> Vec<(&'static str, &'static str)> {
     // will extend this match arm.
     let appliance = matches!(
         host.device_type,
-        DeviceType::Fortigate | DeviceType::PfSense | DeviceType::OpenWrt
+        DeviceType::Fortigate
+            | DeviceType::PfSense
+            | DeviceType::OpnSense
+            | DeviceType::Sophos
+            | DeviceType::OpenWrt
     );
     if appliance {
         items.push(("Open WebAdmin in browser", "open-webadmin"));
@@ -134,7 +138,11 @@ fn host_menu_items(host: &HostSummary) -> Vec<(&'static str, &'static str)> {
 fn web_admin_url(host: &HostSummary) -> Option<String> {
     match host.device_type {
         DeviceType::UniFi => host.unifi_controller_url.clone(),
-        DeviceType::Fortigate | DeviceType::PfSense | DeviceType::OpenWrt => Some(format!(
+        DeviceType::Fortigate
+        | DeviceType::PfSense
+        | DeviceType::OpnSense
+        | DeviceType::Sophos
+        | DeviceType::OpenWrt => Some(format!(
             "https://{}:{}/",
             host.hostname,
             host.api_port.unwrap_or(443)
