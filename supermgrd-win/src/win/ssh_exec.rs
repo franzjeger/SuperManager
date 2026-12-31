@@ -445,14 +445,15 @@ impl client::Handler for KnownHostsHandler {
 
     async fn check_server_key(
         &mut self,
-        server_public_key: &PublicKey,
+        server_public_key: &russh::keys::PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
+        let key = server_public_key.public_key();
         // The key's type, `ssh-rsa` for any RSA key, where russh 0.46 gave
         // the signature hash it negotiated, `rsa-sha2-512`. It is only shown
         // to the operator; known_hosts compares fingerprints.
-        let algorithm = server_public_key.algorithm();
+        let algorithm = key.algorithm();
         let algo = algorithm.as_str();
-        let fingerprint = host_key_fingerprint(server_public_key);
+        let fingerprint = host_key_fingerprint(&key);
         match self
             .store
             .check(&self.host, self.port, algo, &fingerprint)

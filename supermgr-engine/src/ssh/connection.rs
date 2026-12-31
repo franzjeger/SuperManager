@@ -49,9 +49,10 @@ impl client::Handler for SshClientHandler {
 
     async fn check_server_key(
         &mut self,
-        server_public_key: &PublicKey,
+        server_public_key: &russh::keys::PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        let fingerprint = host_key_fingerprint(server_public_key)?;
+        let key = server_public_key.public_key();
+        let fingerprint = host_key_fingerprint(&key)?;
 
         match self
             .known_hosts

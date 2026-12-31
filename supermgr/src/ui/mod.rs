@@ -3118,10 +3118,26 @@ pub fn build_ui(
     };
     let mut rx_prev_state = prev_state_init;
 
-    glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
-        let mut received_any = false;
-        while let Ok(msg) = rx.try_recv() {
-            received_any = true;
+    // Event-driven bridge from std::sync::mpsc -> GTK main loop (zero idle CPU
+    // polling, instant UI response instead of a 50ms timer).
+    let (async_ui_tx, mut async_ui_rx) = tokio::sync::mpsc::unbounded_channel::<AppMsg>();
+    let _ = std::thread::Builder::new()
+        .name("supermgr-ui-bridge".into())
+        .spawn(move || {
+            while let Ok(msg) = rx.recv() {
+                if async_ui_tx.send(msg).is_err() {
+                    break;
+                }
+            }
+        });
+
+    glib::MainContext::default().spawn_local(async move {
+        while let Some(first_msg) = async_ui_rx.recv().await {
+            let mut batch = vec![first_msg];
+            while let Ok(extra) = async_ui_rx.try_recv() {
+                batch.push(extra);
+            }
+            for msg in batch {
             match msg {
                 // === VPN messages =========================================
                 AppMsg::DaemonConnected { profiles, state } => {
@@ -4151,14 +4167,12 @@ pub fn build_ui(
                 AppMsg::ProvisioningConfigGenerated(_) => {}
                 AppMsg::ProvisioningPushDone => {}
             }
-        }
-        if received_any {
+            }
             let s = rx_app_state.lock().unwrap_or_else(|e| e.into_inner());
             shell::set_nav_count(&rx_shell_counts, "vpn", s.profiles.len());
             shell::set_nav_count(&rx_shell_counts, "hosts", s.hosts.len());
             shell::set_nav_count(&rx_shell_counts, "keys", s.ssh_keys.len());
         }
-        glib::ControlFlow::Continue
     });
 
     // =========================================================================
