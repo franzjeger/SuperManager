@@ -2,7 +2,7 @@
 //! network appliances on Linux `supermgrd`.
 //!
 //! When an operator disables strict CA chain verification (`api_verify_tls = false`)
-//! for a self-signed FortiGate, OPNsense, Sophos, or UniFi appliance, `supermgrd`
+//! for a self-signed FortiGate, `OPNsense`, Sophos, or `UniFi` appliance, `supermgrd`
 //! still refuses silent certificate swaps after first sight. Before transmitting
 //! any bearer token, API key, or password over HTTPS, we probe the peer leaf
 //! X.509 certificate and verify/enroll its SHA-256 DER fingerprint in

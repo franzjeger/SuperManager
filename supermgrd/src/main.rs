@@ -54,6 +54,7 @@ mod tailscale_diagnostics;
 mod tailscale_exit;
 mod tailscale_management;
 mod vpn;
+mod vpn_lifecycle;
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 

@@ -216,6 +216,8 @@ pub(crate) fn render_kill_switch(mode: &KillSwitchMode) -> Result<String, String
          \t\toif lo accept;\n",
     );
 
+    use std::fmt::Write as _;
+
     match &mode {
         KillSwitchMode::Interface { iface, allowed_ips } => {
             if !iface.is_empty()
@@ -227,14 +229,14 @@ pub(crate) fn render_kill_switch(mode: &KillSwitchMode) -> Result<String, String
                 return Err(format!("unsafe or invalid VPN interface name '{iface}'"));
             }
             if !iface.is_empty() {
-                script.push_str(&format!("\t\toif \"{iface}\" accept;\n"));
+                let _ = writeln!(script, "\t\toif \"{iface}\" accept;");
             }
             for ip in allowed_ips {
                 let ip = ip
                     .parse::<std::net::IpAddr>()
                     .map_err(|_| format!("invalid kill-switch allow-list IP '{ip}'"))?;
                 let family = if ip.is_ipv6() { "ip6" } else { "ip" };
-                script.push_str(&format!("\t\t{family} daddr {ip} accept;\n"));
+                let _ = writeln!(script, "\t\t{family} daddr {ip} accept;");
             }
         }
         KillSwitchMode::IPsec {
@@ -245,14 +247,14 @@ pub(crate) fn render_kill_switch(mode: &KillSwitchMode) -> Result<String, String
                 format!("VPN server did not resolve to an IP address: '{server_ip}'")
             })?;
             let family = if server_ip.is_ipv6() { "ip6" } else { "ip" };
-            script.push_str(&format!("\t\t{family} daddr {server_ip} accept;\n"));
+            let _ = writeln!(script, "\t\t{family} daddr {server_ip} accept;");
             script.push_str("\t\trt ipsec exists accept;\n");
             for ip in allowed_ips {
                 let ip = ip
                     .parse::<std::net::IpAddr>()
                     .map_err(|_| format!("invalid kill-switch allow-list IP '{ip}'"))?;
                 let family = if ip.is_ipv6() { "ip6" } else { "ip" };
-                script.push_str(&format!("\t\t{family} daddr {ip} accept;\n"));
+                let _ = writeln!(script, "\t\t{family} daddr {ip} accept;");
             }
         }
     }

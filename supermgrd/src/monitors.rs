@@ -20,7 +20,7 @@ use crate::webhook::send_webhook;
 // Auto-reconnect task
 // ---------------------------------------------------------------------------
 
-/// Spawn a background task that watches NetworkManager for network-up events
+/// Spawn a background task that watches `NetworkManager` for network-up events
 /// and reconnects profiles with `auto_connect = true`.
 ///
 /// Uses the D-Bus system bus to subscribe to `org.freedesktop.NetworkManager`
@@ -28,7 +28,7 @@ use crate::webhook::send_webhook;
 /// (`NM_STATE_CONNECTED_SITE` or `NM_STATE_CONNECTED_GLOBAL`), and the VPN is
 /// currently idle, this task connects the first `auto_connect` profile it finds.
 ///
-/// Non-fatal: if NetworkManager is unavailable the task simply exits.
+/// Non-fatal: if `NetworkManager` is unavailable the task simply exits.
 pub fn spawn_autoconnect_task(state: Arc<Mutex<DaemonState>>, conn: zbus::Connection) {
     tokio::spawn(async move {
         if let Err(e) = run_autoconnect_loop(state, conn).await {
@@ -191,8 +191,7 @@ pub fn spawn_health_check_task(state: Arc<Mutex<DaemonState>>, conn: zbus::Conne
                         tokio::net::TcpStream::connect(&addr),
                     )
                     .await
-                    .map(|r| r.is_ok())
-                    .unwrap_or(false);
+                    .is_ok_and(|r| r.is_ok());
                     (id, reachable)
                 });
             }
@@ -215,11 +214,10 @@ pub fn spawn_health_check_task(state: Arc<Mutex<DaemonState>>, conn: zbus::Conne
                     if changed {
                         signals.push((id.to_string(), *reachable));
                         if !reachable && wh_on_host_down && !wh_url.is_empty() {
-                            let host_label = state_guard
-                                .hosts
-                                .get(id)
-                                .map(|h| format!("{} ({}:{})", h.label, h.hostname, h.port))
-                                .unwrap_or_else(|| id.to_string());
+                            let host_label = state_guard.hosts.get(id).map_or_else(
+                                || id.to_string(),
+                                |h| format!("{} ({}:{})", h.label, h.hostname, h.port),
+                            );
                             let msg = format!(
                                 "\u{26a0}\u{fe0f} SuperManager: SSH host **{host_label}** is unreachable"
                             );
@@ -283,7 +281,7 @@ async fn poll_active_vpn_once(
             {
                 let uptime_secs = match &current_state {
                     VpnState::Connected { since, .. } => {
-                        (chrono::Utc::now() - *since).num_seconds().max(0) as u64
+                        (chrono::Utc::now() - *since).num_seconds().max(0).cast_unsigned()
                     }
                     _ => 0,
                 };
@@ -347,8 +345,7 @@ async fn poll_active_vpn_once(
                         let profile_name = s
                             .profiles
                             .get(&profile_id)
-                            .map(|p| p.name.clone())
-                            .unwrap_or_else(|| profile_id.to_string());
+                            .map_or_else(|| profile_id.to_string(), |p| p.name.clone());
                         let msg = format!(
                             "\u{26a0}\u{fe0f} SuperManager: VPN profile **{profile_name}** disconnected unexpectedly"
                         );
@@ -544,7 +541,7 @@ async fn run_sleep_monitor_loop(
 // ---------------------------------------------------------------------------
 
 /// Default backup interval: 24 hours.
-const BACKUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const BACKUP_INTERVAL: Duration = Duration::from_hours(24);
 
 /// Per-host retention cap. The scheduler's housekeeping pass after each
 /// daily backup unlinks anything beyond this most-recent count for a given
@@ -557,10 +554,16 @@ const BACKUP_KEEP_LAST: usize = 30;
 /// disk pressure from a chatty fleet starts to matter."
 const BACKUP_COMPRESS_AFTER_DAYS: i64 = 7;
 
+#[derive(Clone, Copy)]
+enum ScheduledBackupVendor {
+    FortiGate,
+    OpnSense,
+}
+
 /// Spawn a background task that periodically backs up all hosts with API
 /// credentials configured.
 ///
-/// Currently covers FortiGate (REST API + bearer token) and OPNsense
+/// Currently covers FortiGate (REST API + bearer token) and `OPNsense`
 /// (REST API + key/secret). Runs every `BACKUP_INTERVAL` (24 h by default).
 /// Failures for individual hosts are logged but do not stop the loop.
 pub fn spawn_backup_scheduler(state: Arc<Mutex<DaemonState>>, conn: zbus::Connection) {
@@ -574,20 +577,19 @@ pub fn spawn_backup_scheduler(state: Arc<Mutex<DaemonState>>, conn: zbus::Connec
             // Collect every host with API credentials, grouped by vendor so
             // we can dispatch to the right D-Bus method below. Each entry
             // is `(uuid, label, vendor_kind)`.
-            #[derive(Clone, Copy)]
-            enum Vendor {
-                FortiGate,
-                OpnSense,
-            }
-            let targets: Vec<(Uuid, String, Vendor)> = {
+            let targets: Vec<(Uuid, String, ScheduledBackupVendor)> = {
                 let s = state.lock().await;
                 s.hosts
                     .values()
                     .filter_map(|h| {
                         h.api_token_ref.as_ref()?;
                         let v = match h.device_type {
-                            supermgr_core::ssh::DeviceType::Fortigate => Vendor::FortiGate,
-                            supermgr_core::ssh::DeviceType::OpnSense => Vendor::OpnSense,
+                            supermgr_core::ssh::DeviceType::Fortigate => {
+                                ScheduledBackupVendor::FortiGate
+                            }
+                            supermgr_core::ssh::DeviceType::OpnSense => {
+                                ScheduledBackupVendor::OpnSense
+                            }
                             _ => return None,
                         };
                         Some((h.id, h.label.clone(), v))
@@ -614,11 +616,11 @@ pub fn spawn_backup_scheduler(state: Arc<Mutex<DaemonState>>, conn: zbus::Connec
                         .await
                         .map_err(|e| anyhow::anyhow!("{e}"))?;
                     let filename = match vendor {
-                        Vendor::FortiGate => proxy
+                        ScheduledBackupVendor::FortiGate => proxy
                             .fortigate_backup_config(&host_id)
                             .await
                             .map_err(|e| anyhow::anyhow!("{e}"))?,
-                        Vendor::OpnSense => proxy
+                        ScheduledBackupVendor::OpnSense => proxy
                             .opnsense_backup_config(&host_id)
                             .await
                             .map_err(|e| anyhow::anyhow!("{e}"))?,
@@ -628,8 +630,8 @@ pub fn spawn_backup_scheduler(state: Arc<Mutex<DaemonState>>, conn: zbus::Connec
                 .await;
 
                 let kind = match vendor {
-                    Vendor::FortiGate => "FortiGate",
-                    Vendor::OpnSense => "OPNsense",
+                    ScheduledBackupVendor::FortiGate => "FortiGate",
+                    ScheduledBackupVendor::OpnSense => "OPNsense",
                 };
                 match result {
                     Ok(filename) => {
@@ -669,7 +671,12 @@ pub fn spawn_backup_scheduler(state: Arc<Mutex<DaemonState>>, conn: zbus::Connec
                     let s = state.lock().await;
                     s.webhook_url.clone()
                 };
-                if !webhook_url.is_empty() {
+                if webhook_url.is_empty() {
+                    debug!(
+                        "backup diff webhook: {} host(s) drifted but no webhook URL configured",
+                        report.diffed_hosts.len()
+                    );
+                } else {
                     for host in &report.diffed_hosts {
                         let msg = format!(
                             "SuperManager: backup diff detected for `{host}` — \
@@ -679,11 +686,6 @@ pub fn spawn_backup_scheduler(state: Arc<Mutex<DaemonState>>, conn: zbus::Connec
                         let url = webhook_url.clone();
                         tokio::spawn(async move { send_webhook(&url, &msg).await });
                     }
-                } else {
-                    debug!(
-                        "backup diff webhook: {} host(s) drifted but no webhook URL configured",
-                        report.diffed_hosts.len()
-                    );
                 }
             }
         }

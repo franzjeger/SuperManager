@@ -195,7 +195,7 @@ fn validate_backup_host(host: &Host) -> Result<(), String> {
 pub(crate) fn prepare_backup_import(mut backup: PortableBackup) -> Result<PortableBackup, String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
 
-    backup.validate_version().map_err(|e| e.to_string())?;
+    backup.validate_version().map_err(|e| e.clone())?;
 
     for filename in backup.config_backups.keys() {
         if !safe_backup_filename(filename) {
